@@ -162,7 +162,7 @@ internal class BindingPlanner(
             return "0x${value.toULong().toString(HEX_RADIX)}L"
         }
         if (scalar.kind == ScalarKind.INT && scalar.unsigned) {
-            val bits = value.toULong() and UNSIGNED_INT_MASK
+            val bits = value.toULong() and UNSIGNED_INT_MASK.toULong()
             if (bits > Int.MAX_VALUE.toULong()) return "(int) 0x${bits.toString(HEX_RADIX)}L"
         }
         return "$value$suffix"

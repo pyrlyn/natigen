@@ -59,11 +59,15 @@ internal object JavaNames {
                 '\n' -> append("\\n")
                 '\r' -> append("\\r")
                 '\t' -> append("\\t")
-                else -> if (c.isISOControl()) append("\\u%04x".format(c.code)) else append(c)
+                else -> if (c.isISOControl()) append(unicodeEscape(c)) else append(c)
             }
         }
         append('"')
     }
 
+    private fun unicodeEscape(c: Char): String = "\\u" + c.code.toString(HEX_RADIX).padStart(UNICODE_ESCAPE_DIGITS, '0')
+
+    private const val HEX_RADIX = 16
+    private const val UNICODE_ESCAPE_DIGITS = 4
     private const val DEFAULT_CLASS = "Bindings"
 }

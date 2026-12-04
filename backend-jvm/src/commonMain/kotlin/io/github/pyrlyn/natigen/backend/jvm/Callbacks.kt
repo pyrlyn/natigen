@@ -30,7 +30,7 @@ internal class CallbackCollector(private val types: TypeResolver) {
         val key = signatureKey(result, parameters)
         callbacks[key]?.let { return it }
         // Variadic function pointers and signatures FFM cannot express get no interface.
-        if (signature.variadic || ([result] + parameters).any { !crossesBoundary(it) }) return null
+        if (signature.variadic || (listOf(result) + parameters).any { !crossesBoundary(it) }) return null
         val name = typedefNames[key] ?: nextAnonymousName()
         return Callback(uniqueName(name), result, parameters).also { callbacks[key] = it }
     }

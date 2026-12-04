@@ -223,7 +223,7 @@ internal class JavaWriter(private val bindings: Bindings) {
         val arguments = (if (returnsInMemory) listOf("allocator") else emptyList()) + callback.parameters.indices.map { "arg$it" }
         code.line("/** Calls the C function pointer [function]. */")
         code.block("static $result invoke(MemorySegment function${(allocator + parameters).joinToString("") { ", $it" }})") {
-            downcallBody("LINKER.downcallHandle(function, DESCRIPTOR)", arguments, result)
+            downcallBody("LINKER.downcallHandle(function, DESCRIPTOR)", arguments.joinToString(", "), result)
         }
     }
 
