@@ -93,7 +93,8 @@ class JvmBackendTest {
 
     @Test
     fun unsupportedTypesSkipTheFunctionWithAWarning() {
-        val model = model {
+        // x86-64 Linux: `long double` is 80-bit and has no FFM layout (on Apple arm64 it is `double`).
+        val model = model(target = "x86_64-unknown-linux-gnu") {
             it.copy(
                 typedefs = listOf(typedef("extended_t", TypeRef.Unsupported("long double"))),
                 functions = listOf(
@@ -183,7 +184,7 @@ class JvmBackendTest {
     fun nestedAnonymousMembersGetDollarAccessorsAndArraysIndices() {
         val inner = struct("", 4, 2, field("width", short), field("height", short))
         val tagged = struct(
-            "tagged", 12, 4,
+            "tagged", 8, 4,
             field("tag", int),
             field("size", TypeRef.InlineRecord(inner)),
         )

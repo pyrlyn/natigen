@@ -65,12 +65,11 @@ internal class JavaWriter(private val bindings: Bindings) {
             code.line("private static final SymbolLookup SYMBOL_LOOKUP = symbolLookup();")
             code.blank()
             code.block("private static SymbolLookup symbolLookup()") {
-                line("SymbolLookup lookup = SymbolLookup.loaderLookup().or(LINKER.defaultLookup());")
-                for (library in bindings.libraries.reversed()) {
+                val lookups = bindings.libraries.map { library ->
                     val argument = if (isFileName(library)) JavaNames.stringLiteral(library) else "System.mapLibraryName(${JavaNames.stringLiteral(library)})"
-                    line("lookup = SymbolLookup.libraryLookup($argument, Arena.global()).or(lookup);")
-                }
-                line("return lookup;")
+                    "SymbolLookup.libraryLookup($argument, Arena.global())"
+                } + "SymbolLookup.loaderLookup()" + "LINKER.defaultLookup()"
+                line("return ${lookups.joinToString(".or(")}${")".repeat(lookups.size - 1)};")
             }
         }
         code.blank()
