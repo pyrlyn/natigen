@@ -68,8 +68,7 @@ class ClangParser(
     fun parse(request: ParseRequest): ParseResult {
         val flags = CompilerFlags(request.compilerOptions)
         val sysroot = flags.sysroot ?: defaultSysroot(request.target ?: flags.target)
-        val systemDirectories = (flags.systemIncludeDirectories + SYSTEM_SUFFIXES.map { (sysroot ?: "") + it })
-            .map(::canonicalPath)
+        val systemDirectories = (flags.systemIncludeDirectories + systemIncludeDirectories(sysroot ?: "")).map(::canonicalPath)
         val layout = IncludeLayout(
             userIncludeDirectories = flags.includeDirectories.map(::canonicalPath),
             systemDirectories = systemDirectories,
@@ -169,6 +168,18 @@ class ClangParser(
         }
     }
 
+    /**
+     * The compiler's default include directories, in search order. Debian-style multiarch
+     * directories (`/usr/include/x86_64-linux-gnu`) come before `/usr/include`, so that
+     * `/usr/include/x86_64-linux-gnu/curl/curl.h` is named `curl/curl.h`.
+     */
+    private fun systemIncludeDirectories(sysroot: String): List<String> {
+        val usrInclude = "$sysroot/usr/include"
+        val multiarch = runCatching { SystemFileSystem.list(Path(usrInclude)) }.getOrDefault(emptyList())
+            .map { it.name }.filter { MULTIARCH.matches(it) }.sorted().map { "$usrInclude/$it" }
+        return listOf("$sysroot/usr/local/include") + multiarch + usrInclude
+    }
+
     /** Resolves symlinks and `..` so that paths from clang compare equal to the inputs. */
     private fun canonicalPath(path: String): String = canonical.getOrPut(path) {
         runCatching { SystemFileSystem.resolve(Path(path)).toString() }.getOrDefault(path)
@@ -177,7 +188,7 @@ class ClangParser(
     private companion object {
         const val UMBRELLA_PATH = "/natigen/umbrella.h"
         const val RESOURCE_DIR = "-resource-dir"
-        val SYSTEM_SUFFIXES = listOf("/usr/local/include", "/usr/include")
+        val MULTIARCH = Regex("""[a-z0-9_]+-linux-gnu[a-z0-9_]*""")
     }
 }
 

@@ -39,4 +39,12 @@ class IncludeLayoutTest {
         assertEquals(HeaderRole.PROJECT, layout.role("/work/include/mylib/detail/b.h"))
         assertEquals(HeaderRole.SYSTEM, layout.role("/work/include/other/c.h"))
     }
+
+    @Test
+    fun multiarchDirectoryNamesHeadersBeforeUsrInclude() {
+        val linux = listOf("/usr/local/include", "/usr/include/x86_64-linux-gnu", "/usr/include")
+        val layout = IncludeLayout(emptyList(), linux, listOf("/usr/include/x86_64-linux-gnu/curl/curl.h"), emptyList())
+        assertEquals("curl/curl.h", layout.includeName("/usr/include/x86_64-linux-gnu/curl/curl.h"))
+        assertEquals(HeaderRole.PROJECT, layout.role("/usr/include/x86_64-linux-gnu/curl/easy.h"))
+    }
 }
