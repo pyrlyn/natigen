@@ -1,0 +1,4 @@
+exit: 0
+$CASE/precise.h:7:12: warning: function 'precise_scale' uses a type cinterop cannot bind; added to excludedFunctions
+$CASE/precise.h:6:13: warning: function 'precise_sum' uses a type cinterop cannot bind; added to excludedFunctions
+$CASE/precise.h:8:6: warning: function 'store_wide' uses a type cinterop cannot bind; added to excludedFunctions

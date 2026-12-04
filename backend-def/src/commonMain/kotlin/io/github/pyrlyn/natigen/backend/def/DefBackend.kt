@@ -1,0 +1,113 @@
+package io.github.pyrlyn.natigen.backend.def
+
+import io.github.pyrlyn.natigen.backend.Backend
+import io.github.pyrlyn.natigen.backend.BackendConfig
+import io.github.pyrlyn.natigen.backend.BackendOption
+import io.github.pyrlyn.natigen.backend.GeneratedFile
+import io.github.pyrlyn.natigen.model.ApiModel
+import io.github.pyrlyn.natigen.model.Diagnostic
+import io.github.pyrlyn.natigen.model.FunctionDecl
+import io.github.pyrlyn.natigen.model.HeaderRole
+import io.github.pyrlyn.natigen.model.NamedKind
+import io.github.pyrlyn.natigen.model.Severity
+import io.github.pyrlyn.natigen.model.TypeRef
+
+/** Writes a `.def` file for Kotlin/Native cinterop. cinterop binds C only, so C++ constructs are errors. */
+class DefBackend : Backend {
+    override val id: String = "def"
+
+    override fun options(): List<BackendOption> = listOf(
+        BackendOption(PACKAGE, "Kotlin package of the bindings (default: the output file name)", "PKG", repeatable = false),
+        BackendOption(LINKER_OPT, "Linker flag for all platforms (linkerOpts)", "FLAG", repeatable = true),
+        BackendOption(PLATFORM_COMPILER_OPT, "Compiler flag for one platform, e.g. osx:-DMAC (compilerOpts.osx)", "PLATFORM:FLAG", repeatable = true),
+        BackendOption(PLATFORM_LINKER_OPT, "Linker flag for one platform, e.g. linux:-ldl (linkerOpts.linux)", "PLATFORM:FLAG", repeatable = true),
+        BackendOption(STATIC_LIBRARY, "Static library to embed in the klib (staticLibraries)", "FILE", repeatable = true),
+        BackendOption(LIBRARY_PATH, "Directory to search for static libraries (libraryPaths)", "DIR", repeatable = true),
+        BackendOption(EXCLUDE_FUNCTION, "Function to leave out of the bindings (excludedFunctions)", "NAME", repeatable = true),
+    )
+
+    override fun validate(model: ApiModel, config: BackendConfig): List<Diagnostic> = buildList {
+        for (declaration in model.cppDeclarations) {
+            val message = "${declaration.kind.description} '${declaration.name}' is not supported: cinterop binds C only; " +
+                "expose it through an extern \"C\" API or parse the header as C with --language c"
+            add(Diagnostic(Severity.ERROR, message, declaration.location))
+        }
+        val packageName = packageName(model, config)
+        if (!PACKAGE_NAME.matches(packageName)) add(Diagnostic(Severity.ERROR, "invalid Kotlin package name: '$packageName'"))
+        for (option in listOf(PLATFORM_COMPILER_OPT, PLATFORM_LINKER_OPT)) {
+            config.all(option).filter { platformFlag(it) == null }.forEach {
+                add(Diagnostic(Severity.ERROR, "--$option expects PLATFORM:FLAG (e.g. osx:-lfoo), got '$it'"))
+            }
+        }
+        for (function in unbindable(model)) {
+            add(Diagnostic(Severity.WARNING, "function '${function.name}' uses a type cinterop cannot bind; added to excludedFunctions", function.location))
+        }
+    }
+
+    override fun generate(model: ApiModel, config: BackendConfig): List<GeneratedFile> {
+        val projectHeaders = model.headers.filter { it.role != HeaderRole.SYSTEM }
+        val namedEnums = model.enums.filter { it.name.isNotEmpty() && it.constants.isNotEmpty() }
+        val (flagEnums, plainEnums) = namedEnums.partition(EnumStyle::isFlagSet)
+        val def = DefFile(
+            headers = projectHeaders.filter { it.role == HeaderRole.INPUT }.map { it.includeName },
+            headerFilter = projectHeaders.map { it.includeName }.distinct().sorted(),
+            packageName = packageName(model, config),
+            compilerOptions = model.compilerOptions,
+            platformCompilerOptions = platformFlags(config.all(PLATFORM_COMPILER_OPT)),
+            linkerOptions = config.all(LINKER_OPT),
+            platformLinkerOptions = platformFlags(config.all(PLATFORM_LINKER_OPT)),
+            staticLibraries = config.all(STATIC_LIBRARY).distinct().sorted(),
+            libraryPaths = config.all(LIBRARY_PATH).distinct(),
+            excludedFunctions = (config.all(EXCLUDE_FUNCTION) + unbindable(model).map { it.name }).distinct().sorted(),
+            strictEnums = plainEnums.map { it.name }.sorted(),
+            nonStrictEnums = flagEnums.map { it.name }.sorted(),
+        )
+        return listOf(GeneratedFile(config.output, DefWriter.write(def)))
+    }
+
+    private fun packageName(model: ApiModel, config: BackendConfig): String =
+        config.single(PACKAGE) ?: defaultPackage(config.output.substringAfterLast('/').substringBefore('.').ifEmpty { model.language.id })
+
+    /** Functions with a parameter or result type that cinterop rejects, seen through typedef chains. */
+    private fun unbindable(model: ApiModel): List<FunctionDecl> = model.functions.filter { function ->
+        (function.parameters.map { it.type } + function.result).any { unsupported(it, model, mutableSetOf()) }
+    }
+
+    private fun unsupported(type: TypeRef, model: ApiModel, seen: MutableSet<String>): Boolean = when (type) {
+        is TypeRef.Named -> type.kind == NamedKind.TYPEDEF && seen.add(type.name) &&
+            model.typedef(type.name)?.let { unsupported(it.target, model, seen) } == true
+        is TypeRef.Pointer -> unsupported(type.pointee, model, seen)
+        is TypeRef.Array -> unsupported(type.element, model, seen)
+        is TypeRef.Function -> (type.parameters + type.result).any { unsupported(it, model, seen) }
+        is TypeRef.Unsupported -> true
+        TypeRef.Void, TypeRef.Bool, is TypeRef.Integer, is TypeRef.Floating, is TypeRef.InlineRecord -> false
+    }
+
+    private fun platformFlags(values: List<String>): Map<String, List<String>> = values.mapNotNull(::platformFlag)
+        .groupBy({ it.first }, { it.second })
+
+    private fun platformFlag(value: String): Pair<String, String>? {
+        val platform = value.substringBefore(':', missingDelimiterValue = "")
+        val flag = value.substringAfter(':', missingDelimiterValue = "")
+        return (platform to flag).takeIf { PLATFORM.matches(platform) && flag.isNotEmpty() }
+    }
+
+    companion object {
+        const val PACKAGE = "package"
+        const val LINKER_OPT = "linker-opt"
+        const val PLATFORM_COMPILER_OPT = "platform-compiler-opt"
+        const val PLATFORM_LINKER_OPT = "platform-linker-opt"
+        const val STATIC_LIBRARY = "static-library"
+        const val LIBRARY_PATH = "library-path"
+        const val EXCLUDE_FUNCTION = "exclude-function"
+
+        private val PACKAGE_NAME = Regex("""[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*""")
+        private val PLATFORM = Regex("""[a-z][a-z0-9_]*""")
+
+        /** `libfoo-2.0` -> `libfoo_2_0`; a leading digit gets an underscore. */
+        internal fun defaultPackage(stem: String): String {
+            val cleaned = stem.lowercase().map { if (it.isLetterOrDigit()) it else '_' }.joinToString("")
+            return if (cleaned.first().isDigit()) "_$cleaned" else cleaned
+        }
+    }
+}

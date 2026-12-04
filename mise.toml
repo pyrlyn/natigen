@@ -1,0 +1,4 @@
+[tools]
+java = "temurin-25.0.5+8.0.LTS"
+gradle = "9.9.3"
+cue = "0.18.0"

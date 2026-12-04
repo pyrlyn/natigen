@@ -1,0 +1,7 @@
+language c
+header input arrays.h
+function fill(ptr<int> values, int count) -> void @arrays.h:15
+function packet_new(unsigned short length) -> ptr<struct packet> @arrays.h:17
+function sum_rows(ptr<array<float, 4>> rows, int count, ptr<float> out) -> void @arrays.h:16
+struct matrix { array<array<float, 4>, 4> cells; array<char, 16> name } size=80 align=4 @arrays.h:3
+struct packet { unsigned short length; array<unsigned char, flexible> payload } size=2 align=2 @arrays.h:8

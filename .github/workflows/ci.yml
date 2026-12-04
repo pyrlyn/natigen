@@ -1,0 +1,118 @@
+# Generated from ci/workflows.cue by ci/generate.sh. Do not edit.
+name: CI
+"on":
+  push:
+    branches:
+      - main
+  pull_request: {}
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  workflows:
+    name: Generated workflows are up to date
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - name: Regenerate
+        run: ci/generate.sh
+      - name: Check for drift
+        run: git diff --exit-code .github/workflows
+  macos:
+    name: macOS arm64
+    runs-on: macos-15
+    env:
+      LLVM_INCLUDE_DIR: /opt/homebrew/opt/llvm@18/include
+      LIBCLANG_PATH: /opt/homebrew/opt/llvm@18/lib
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: actions/cache@v6
+        with:
+          path: |-
+            ~/.konan
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-${{ runner.arch }}-gradle-${{ hashFiles('gradle/libs.versions.toml', 'mise.toml', '**/*.gradle.kts') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-gradle-
+      - name: Install LLVM 18
+        run: brew install llvm@18
+      - name: Build and test
+        run: gradle build macosArm64Test :e2e:macosArm64Test --console=plain
+      - name: Build release binary
+        run: gradle :cli:linkReleaseExecutableMacosArm64 --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: natigen-macos-arm64
+          path: cli/build/bin/macosArm64/releaseExecutable/natigen.kexe
+  linux-x64:
+    name: Linux x64 (and linuxArm64 cross-build)
+    runs-on: ubuntu-24.04
+    env:
+      LLVM_INCLUDE_DIR: /usr/lib/llvm-18/include
+      LIBCLANG_PATH: /usr/lib/llvm-18/lib
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: actions/cache@v6
+        with:
+          path: |-
+            ~/.konan
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-${{ runner.arch }}-gradle-${{ hashFiles('gradle/libs.versions.toml', 'mise.toml', '**/*.gradle.kts') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-gradle-
+      - name: Install libclang 18
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-18-dev
+      - name: Install end-to-end libraries
+        run: sudo apt-get install -y --no-install-recommends zlib1g-dev libsqlite3-dev libcurl4-openssl-dev
+      - name: Build and test
+        run: gradle build linuxX64Test :e2e:linuxX64Test --console=plain
+      - name: Cross-build linuxArm64 binaries
+        run: gradle :cli:linkReleaseExecutableLinuxX64 :cli:linkReleaseExecutableLinuxArm64 :core:linkDebugTestLinuxArm64 :clang:linkDebugTestLinuxArm64 :backend-def:linkDebugTestLinuxArm64 :cli:linkDebugTestLinuxArm64 --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: natigen-linux-x64
+          path: cli/build/bin/linuxX64/releaseExecutable/natigen.kexe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-arm64-binaries
+          path: |-
+            cli/build/bin/linuxArm64/releaseExecutable/natigen.kexe
+            core/build/bin/linuxArm64/debugTest/test.kexe
+            clang/build/bin/linuxArm64/debugTest/test.kexe
+            backend-def/build/bin/linuxArm64/debugTest/test.kexe
+            cli/build/bin/linuxArm64/debugTest/test.kexe
+  linux-arm64:
+    name: Linux arm64 (runs the cross-built binaries)
+    runs-on: ubuntu-24.04-arm
+    needs:
+      - linux-x64
+    env:
+      LLVM_INCLUDE_DIR: /usr/lib/llvm-18/include
+      LIBCLANG_PATH: /usr/lib/llvm-18/lib
+      NATIGEN_FIXTURES: ${{ github.workspace }}/fixtures
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install libclang 18
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-18-dev
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-arm64-binaries
+          path: .
+      - name: Test core
+        run: chmod +x core/build/bin/linuxArm64/debugTest/test.kexe && core/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Test clang
+        run: chmod +x clang/build/bin/linuxArm64/debugTest/test.kexe && clang/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Test backend-def
+        run: chmod +x backend-def/build/bin/linuxArm64/debugTest/test.kexe && backend-def/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Test cli
+        run: chmod +x cli/build/bin/linuxArm64/debugTest/test.kexe && cli/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Smoke-test the release binary
+        run: |-
+          chmod +x cli/build/bin/linuxArm64/releaseExecutable/natigen.kexe
+          cli/build/bin/linuxArm64/releaseExecutable/natigen.kexe fixtures/functions/functions.h -o /tmp/functions.def
+          cat /tmp/functions.def

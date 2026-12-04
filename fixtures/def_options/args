@@ -1,0 +1,13 @@
+api.h
+-D
+API_SHARED=1
+--package=org.example.api
+--linker-opt=-lapi
+--linker-opt=-L/opt/api lib
+--platform-linker-opt=linux:-ldl
+--platform-linker-opt=osx:-framework
+--platform-linker-opt=osx:CoreFoundation
+--platform-compiler-opt=osx:-DAPI_MAC
+--static-library=libapi.a
+--library-path=/opt/api/lib
+--exclude-function=api_debug_hook
