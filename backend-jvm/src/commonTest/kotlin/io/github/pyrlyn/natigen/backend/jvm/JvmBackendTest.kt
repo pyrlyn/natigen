@@ -61,8 +61,12 @@ class JvmBackendTest {
         )
         assertContains(file.content, "package org.example.api;")
         assertContains(file.content, "public final class Api {")
-        assertContains(file.content, "lookup = SymbolLookup.libraryLookup(\"libextra.so\", Arena.global()).or(lookup);")
-        assertContains(file.content, "lookup = SymbolLookup.libraryLookup(System.mapLibraryName(\"z\"), Arena.global()).or(lookup);")
+        assertContains(
+            file.content,
+            "return SymbolLookup.libraryLookup(System.mapLibraryName(\"z\"), Arena.global())" +
+                ".or(SymbolLookup.libraryLookup(\"libextra.so\", Arena.global()))" +
+                ".or(SymbolLookup.loaderLookup()).or(LINKER.defaultLookup());",
+        )
         assertTrue(file.content.indexOf("mapLibraryName(\"z\")") < file.content.indexOf("\"libextra.so\""), "libraries are searched in the given order")
     }
 
