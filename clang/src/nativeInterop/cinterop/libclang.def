@@ -1,0 +1,212 @@
+# Hand-written bindings to the libclang C API.
+#
+# libclang is opened at runtime with dlopen instead of being linked, so that natigen can honour
+# its lookup order (--libclang, LIBCLANG_PATH, llvm-config, package-manager defaults) and so that
+# Linux targets cross-compile without a libclang to link against. Kotlin only sees the ng_*
+# forwarders below; the clang_* prototypes from Index.h are filtered out so nothing links to them.
+package = io.github.pyrlyn.natigen.clang.native
+headers = clang-c/Index.h
+headerFilter = clang-c/CXErrorCode.h
+linkerOpts.linux = -ldl
+
+---
+
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <clang-c/Index.h>
+
+/* Every libclang function natigen uses: (return type, name without clang_, params, args). */
+#define NG_FUNCTIONS(X) \
+    X(CXIndex, createIndex, (int excludePch, int displayDiagnostics), (excludePch, displayDiagnostics)) \
+    X(CXString, getClangVersion, (void), ()) \
+    X(const char *, getCString, (CXString s), (s)) \
+    X(unsigned, getNumDiagnostics, (CXTranslationUnit tu), (tu)) \
+    X(CXDiagnostic, getDiagnostic, (CXTranslationUnit tu, unsigned i), (tu, i)) \
+    X(enum CXDiagnosticSeverity, getDiagnosticSeverity, (CXDiagnostic d), (d)) \
+    X(CXString, getDiagnosticSpelling, (CXDiagnostic d), (d)) \
+    X(CXSourceLocation, getDiagnosticLocation, (CXDiagnostic d), (d)) \
+    X(CXCursor, getTranslationUnitCursor, (CXTranslationUnit tu), (tu)) \
+    X(CXTargetInfo, getTranslationUnitTargetInfo, (CXTranslationUnit tu), (tu)) \
+    X(CXString, TargetInfo_getTriple, (CXTargetInfo info), (info)) \
+    X(enum CXCursorKind, getCursorKind, (CXCursor c), (c)) \
+    X(CXString, getCursorSpelling, (CXCursor c), (c)) \
+    X(CXString, getCursorUSR, (CXCursor c), (c)) \
+    X(CXType, getCursorType, (CXCursor c), (c)) \
+    X(CXType, getCursorResultType, (CXCursor c), (c)) \
+    X(CXSourceLocation, getCursorLocation, (CXCursor c), (c)) \
+    X(CXSourceRange, getCursorExtent, (CXCursor c), (c)) \
+    X(unsigned, isCursorDefinition, (CXCursor c), (c)) \
+    X(CXCursor, getCursorDefinition, (CXCursor c), (c)) \
+    X(unsigned, Cursor_isNull, (CXCursor c), (c)) \
+    X(enum CXLinkageKind, getCursorLinkage, (CXCursor c), (c)) \
+    X(unsigned, Cursor_isAnonymous, (CXCursor c), (c)) \
+    X(unsigned, Cursor_isAnonymousRecordDecl, (CXCursor c), (c)) \
+    X(unsigned, Cursor_isBitField, (CXCursor c), (c)) \
+    X(int, getFieldDeclBitWidth, (CXCursor c), (c)) \
+    X(unsigned, Cursor_isVariadic, (CXCursor c), (c)) \
+    X(unsigned, Cursor_isMacroFunctionLike, (CXCursor c), (c)) \
+    X(int, Cursor_getNumArguments, (CXCursor c), (c)) \
+    X(CXCursor, Cursor_getArgument, (CXCursor c, unsigned i), (c, i)) \
+    X(enum CX_StorageClass, Cursor_getStorageClass, (CXCursor c), (c)) \
+    X(CXType, getTypedefDeclUnderlyingType, (CXCursor c), (c)) \
+    X(CXType, getEnumDeclIntegerType, (CXCursor c), (c)) \
+    X(unsigned, EnumDecl_isScoped, (CXCursor c), (c)) \
+    X(long long, getEnumConstantDeclValue, (CXCursor c), (c)) \
+    X(unsigned long long, getEnumConstantDeclUnsignedValue, (CXCursor c), (c)) \
+    X(int, Location_isInSystemHeader, (CXSourceLocation l), (l)) \
+    X(CXSourceLocation, getRangeStart, (CXSourceRange r), (r)) \
+    X(CXString, getFileName, (CXFile f), (f)) \
+    X(CXString, getTypeSpelling, (CXType t), (t)) \
+    X(CXType, getCanonicalType, (CXType t), (t)) \
+    X(CXType, getPointeeType, (CXType t), (t)) \
+    X(CXType, getResultType, (CXType t), (t)) \
+    X(int, getNumArgTypes, (CXType t), (t)) \
+    X(CXType, getArgType, (CXType t, unsigned i), (t, i)) \
+    X(unsigned, isFunctionTypeVariadic, (CXType t), (t)) \
+    X(unsigned, isConstQualifiedType, (CXType t), (t)) \
+    X(CXType, getArrayElementType, (CXType t), (t)) \
+    X(long long, getArraySize, (CXType t), (t)) \
+    X(CXType, Type_getNamedType, (CXType t), (t)) \
+    X(CXType, Type_getModifiedType, (CXType t), (t)) \
+    X(CXCursor, getTypeDeclaration, (CXType t), (t)) \
+    X(long long, Type_getSizeOf, (CXType t), (t)) \
+    X(long long, Type_getAlignOf, (CXType t), (t))
+
+/* Functions without a result, kept apart because C forbids `return voidExpr;`. */
+#define NG_VOID_FUNCTIONS(X) \
+    X(disposeIndex, (CXIndex index), (index)) \
+    X(disposeTranslationUnit, (CXTranslationUnit tu), (tu)) \
+    X(disposeString, (CXString s), (s)) \
+    X(disposeDiagnostic, (CXDiagnostic d), (d)) \
+    X(TargetInfo_dispose, (CXTargetInfo info), (info)) \
+    X(getFileLocation, (CXSourceLocation l, CXFile *file, unsigned *line, unsigned *column, unsigned *offset), (l, file, line, column, offset))
+
+/* Used only inside this file, so no forwarder is generated for them. */
+#define NG_INTERNAL_FUNCTIONS(X) \
+    X(enum CXErrorCode, parseTranslationUnit2, (CXIndex index, const char *source, const char *const *args, int nargs, struct CXUnsavedFile *unsaved, unsigned nunsaved, unsigned options, CXTranslationUnit *out), ()) \
+    X(unsigned, visitChildren, (CXCursor parent, CXCursorVisitor visitor, CXClientData data), ()) \
+    X(void, getInclusions, (CXTranslationUnit tu, CXInclusionVisitor visitor, CXClientData data), ()) \
+    X(void, tokenize, (CXTranslationUnit tu, CXSourceRange range, CXToken **tokens, unsigned *count), ()) \
+    X(CXString, getTokenSpelling, (CXTranslationUnit tu, CXToken token), ()) \
+    X(void, disposeTokens, (CXTranslationUnit tu, CXToken *tokens, unsigned count), ())
+
+#define NG_POINTER(ret, name, params, args) static ret (*ng_ptr_##name) params;
+#define NG_VOID_POINTER(name, params, args) static void (*ng_ptr_##name) params;
+NG_FUNCTIONS(NG_POINTER)
+NG_VOID_FUNCTIONS(NG_VOID_POINTER)
+NG_INTERNAL_FUNCTIONS(NG_POINTER)
+
+#define NG_FORWARD(ret, name, params, args) static inline ret ng_##name params { return ng_ptr_##name args; }
+#define NG_VOID_FORWARD(name, params, args) static inline void ng_##name params { ng_ptr_##name args; }
+NG_FUNCTIONS(NG_FORWARD)
+NG_VOID_FORWARD(disposeIndex, (CXIndex index), (index))
+NG_VOID_FORWARD(disposeTranslationUnit, (CXTranslationUnit tu), (tu))
+NG_VOID_FORWARD(disposeString, (CXString s), (s))
+NG_VOID_FORWARD(disposeDiagnostic, (CXDiagnostic d), (d))
+NG_VOID_FORWARD(TargetInfo_dispose, (CXTargetInfo info), (info))
+NG_VOID_FORWARD(getFileLocation, (CXSourceLocation l, CXFile *file, unsigned *line, unsigned *column, unsigned *offset), (l, file, line, column, offset))
+
+static char ng_load_error[1024];
+
+/* Opens libclang and resolves every symbol. Returns NULL on success, else a message. */
+static inline const char *ng_load(const char *path) {
+    void *handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (handle == NULL) {
+        snprintf(ng_load_error, sizeof ng_load_error, "%s", dlerror());
+        return ng_load_error;
+    }
+#define NG_RESOLVE(ret, name, params, args) \
+    *(void **)(&ng_ptr_##name) = dlsym(handle, "clang_" #name); \
+    if (ng_ptr_##name == NULL) { \
+        snprintf(ng_load_error, sizeof ng_load_error, "%s: missing symbol clang_%s", path, #name); \
+        dlclose(handle); \
+        return ng_load_error; \
+    }
+#define NG_VOID_RESOLVE(name, params, args) NG_RESOLVE(void, name, params, args)
+    NG_FUNCTIONS(NG_RESOLVE)
+    NG_VOID_FUNCTIONS(NG_VOID_RESOLVE)
+    NG_INTERNAL_FUNCTIONS(NG_RESOLVE)
+    return NULL;
+}
+
+static inline void ng_free(void *p) { free(p); }
+
+/* Parses `source` (an in-memory umbrella file) into *out with the flags natigen needs. */
+static inline enum CXErrorCode ng_parse(CXIndex index, const char *sourcePath, const char *sourceText,
+                                        const char *const *args, int nargs, CXTranslationUnit *out) {
+    struct CXUnsavedFile unsaved = { sourcePath, sourceText, (unsigned long)strlen(sourceText) };
+    unsigned options = CXTranslationUnit_DetailedPreprocessingRecord | CXTranslationUnit_SkipFunctionBodies;
+    return ng_ptr_parseTranslationUnit2(index, sourcePath, args, nargs, &unsaved, 1, options, out);
+}
+
+typedef struct { CXCursor *items; unsigned count; unsigned capacity; } NgCursorList;
+
+static enum CXChildVisitResult ng_collect_child(CXCursor c, CXCursor parent, CXClientData data) {
+    (void)parent;
+    NgCursorList *list = (NgCursorList *)data;
+    if (list->count == list->capacity) {
+        list->capacity = list->capacity == 0 ? 16 : list->capacity * 2;
+        list->items = (CXCursor *)realloc(list->items, list->capacity * sizeof(CXCursor));
+    }
+    list->items[list->count++] = c;
+    return CXChildVisit_Continue;
+}
+
+/*
+ * Direct children of `parent` in a malloc'd array (free with ng_free). Kotlin/Native callbacks
+ * cannot take structs by value, so the visitor lives here.
+ */
+static inline unsigned ng_children(CXCursor parent, CXCursor **out) {
+    NgCursorList list = { NULL, 0, 0 };
+    ng_ptr_visitChildren(parent, ng_collect_child, &list);
+    *out = list.items;
+    return list.count;
+}
+
+typedef struct { CXFile file; CXFile includer; } NgInclusion;
+typedef struct { NgInclusion *items; unsigned count; unsigned capacity; } NgInclusionList;
+
+static void ng_collect_inclusion(CXFile file, CXSourceLocation *stack, unsigned depth, CXClientData data) {
+    NgInclusionList *list = (NgInclusionList *)data;
+    if (list->count == list->capacity) {
+        list->capacity = list->capacity == 0 ? 16 : list->capacity * 2;
+        list->items = (NgInclusion *)realloc(list->items, list->capacity * sizeof(NgInclusion));
+    }
+    CXFile includer = NULL;
+    if (depth > 0) {
+        ng_ptr_getFileLocation(stack[0], &includer, NULL, NULL, NULL);
+    }
+    NgInclusion inclusion = { file, includer };
+    list->items[list->count++] = inclusion;
+}
+
+/* Every file of the translation unit with the file that included it (NULL for the main file). */
+static inline unsigned ng_inclusions(CXTranslationUnit tu, NgInclusion **out) {
+    NgInclusionList list = { NULL, 0, 0 };
+    ng_ptr_getInclusions(tu, ng_collect_inclusion, &list);
+    *out = list.items;
+    return list.count;
+}
+
+/* The tokens of a cursor's extent joined by single spaces, malloc'd (free with ng_free). */
+static inline char *ng_cursor_tokens(CXTranslationUnit tu, CXCursor c) {
+    CXToken *tokens = NULL;
+    unsigned count = 0;
+    ng_ptr_tokenize(tu, ng_ptr_getCursorExtent(c), &tokens, &count);
+    size_t length = 1;
+    char *text = (char *)calloc(1, length);
+    for (unsigned i = 0; i < count; i++) {
+        CXString spelling = ng_ptr_getTokenSpelling(tu, tokens[i]);
+        const char *s = ng_ptr_getCString(spelling);
+        size_t add = strlen(s) + (i > 0 ? 1 : 0);
+        text = (char *)realloc(text, length + add);
+        if (i > 0) strcat(text, " ");
+        strcat(text, s);
+        length += add;
+        ng_ptr_disposeString(spelling);
+    }
+    if (tokens != NULL) ng_ptr_disposeTokens(tu, tokens, count);
+    return text;
+}
