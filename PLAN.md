@@ -2,6 +2,30 @@
 
 natigen is a Kotlin/Native command-line tool. It takes C/C++ header files as input, parses them with libclang, and writes `.def` files for Kotlin/Native `cinterop`.
 
+## Architecture: shared core, pluggable backends
+
+The generator is split into a fixed core and swappable output backends.
+
+- Core (same for every backend): libclang parsing, header discovery, and type mapping into a language-neutral model (`ApiModel`: functions, structs, unions, enums, typedefs, macros, and later classes and templates, each with source location and target triple).
+- Backend: turns the `ApiModel` into output files in one target format. The core never knows which format is produced.
+
+Backend contract (in `:core`):
+
+```kotlin
+interface Backend {
+    val id: String                      // "def", "kotlin", "c-wrapper", ...
+    fun options(): List<BackendOption>  // backend-specific CLI/config options
+    fun validate(model: ApiModel, config: BackendConfig): List<Diagnostic>
+    fun generate(model: ApiModel, config: BackendConfig): List<GeneratedFile> // path + content
+}
+```
+
+- Input: the parsed, type-mapped `ApiModel` plus that backend's config. Output: generated files in the target format, plus diagnostics for anything it cannot express.
+- Backends are pure: no file I/O and no libclang calls; the CLI writes files, which keeps backends easy to golden-test.
+- Backends register in a `BackendRegistry` and are chosen with `--backend <id>` (default `def`).
+- Initial backend: `.def` files for `cinterop`. Planned: direct Kotlin/Native binding generation (`kotlin`), the C wrapper layer from Phase 2 (`c-wrapper`), and other formats.
+- Modules: `:core`, `:clang`, `:backend-def` (later `:backend-kotlin`, `:backend-c-wrapper`), `:cli`.
+
 ## 1. Kotlin/Native project and CLI entry point
 - Kotlin Multiplatform Gradle build with native targets only: macosArm64, linuxX64, linuxArm64 (mingwX64 later).
 - One executable (`binaries.executable { entryPoint = "io.github.pyrlyn.natigen.main" }`); no JVM at runtime.
@@ -24,7 +48,8 @@ natigen is a Kotlin/Native command-line tool. It takes C/C++ header files as inp
 - Follow `#include`s (`clang_getInclusions`) and separate project headers from system headers.
 - Collect public declarations (functions, structs, enums, typedefs, macros) to derive `headerFilter` and exclusions.
 
-## 4. `.def` generation
+## 4. `.def` generation (initial backend)
+- Implemented as the `def` backend against the contract above.
 - Write `headers`, `headerFilter`, `package`, `compilerOpts`, `linkerOpts`, plus optional `staticLibraries`, `libraryPaths`, `excludedFunctions`.
 - Per-platform keys (`compilerOpts.osx`, `linkerOpts.linux`) when flags differ.
 - Deterministic output: stable key order and sorted lists.
