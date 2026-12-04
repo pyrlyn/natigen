@@ -42,7 +42,7 @@ internal class CallbackCollector(private val types: TypeResolver) {
                 ?: (types.canonicalType(typedef.target) as? TypeRef.Function)
                 ?: continue
             val key = signatureKey(types.resolve(signature.result), signature.parameters.map(types::resolve))
-            typedefNames.getOrPut(key) { JavaNames.identifier(typedef.name) }
+            if (key !in typedefNames) typedefNames[key] = JavaNames.identifier(typedef.name)
         }
     }
 
