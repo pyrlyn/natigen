@@ -1,43 +1,34 @@
 # natigen plan
 
-natigen scans C/C++ headers with libclang and generates `.def` files for Kotlin/Native `cinterop`.
+natigen is a Kotlin/Native command-line tool. It takes C/C++ header files as input, parses them with libclang, and writes `.def` files for Kotlin/Native `cinterop`.
 
-## 1. Project setup
-- Language: Kotlin/Native (macosArm64, linuxX64, linuxArm64; mingwX64 later), single CLI binary, no JVM at runtime.
-- Build: Gradle (Kotlin DSL) with a shared version catalog; tools pinned in `mise.toml`.
-- Layout: `:core` (model + generator), `:clang` (libclang bindings), `:cli`.
-- Group `io.github.pyrlyn`, license Apache-2.0.
+## 1. Kotlin/Native project and CLI entry point
+- Kotlin Multiplatform Gradle build with native targets only: macosArm64, linuxX64, linuxArm64 (mingwX64 later).
+- One executable (`binaries.executable { entryPoint = "io.github.pyrlyn.natigen.main" }`); no JVM at runtime.
+- Tools pinned in `mise.toml`; modules `:core` (model + writer), `:clang` (libclang bindings), `:cli`.
 
 ## 2. libclang integration
-- Bind libclang's C API (`clang-c/Index.h`) through `cinterop` with a hand-written `libclang.def` (bootstrap).
-- Locate libclang via `--libclang`, `LIBCLANG_PATH`, `llvm-config --libdir`, then common Homebrew/apt paths.
-- Wrap `CXIndex`, `CXTranslationUnit` and cursors in a small safe Kotlin API with explicit disposal (`use {}`).
+- Kotlin/Native bindings to the libclang C API (`clang-c/Index.h`) via `cinterop` with a hand-written `libclang.def`. JNI is not used: it only applies to the JVM.
+- libclang lookup order: `--libclang`, `LIBCLANG_PATH`, `llvm-config --libdir`, then Homebrew/apt defaults.
+- A thin safe wrapper over `CXIndex`, `CXTranslationUnit` and cursors with explicit disposal.
 
-## 3. Header discovery
-- Inputs: header files, directories (recursive with include/exclude globs), or a `pkg-config` package name.
-- Parse each entry header with `clang_parseTranslationUnit` using user `-I`/`-D`/`-std` flags and the target triple.
-- Walk `#include` directives with `clang_getInclusions` to build the dependency graph; split own headers from system headers.
-- Collect public symbols (functions, structs, enums, typedefs, macros) to derive `headerFilter` and `excludedFunctions`.
+## 3. Header discovery and parsing
+- Accept header files and directories (recursive, with include/exclude globs).
+- Parse each header with `clang_parseTranslationUnit` using the given `-I`/`-D`/`-std` flags and target triple.
+- Follow `#include`s (`clang_getInclusions`) and separate project headers from system headers.
+- Collect public declarations (functions, structs, enums, typedefs, macros) to derive `headerFilter` and exclusions.
 
-## 4. `.def` generation logic
-- Fields: `headers`, `headerFilter`, `package`, `compilerOpts`, `linkerOpts`, `staticLibraries`, `libraryPaths`, `excludedFunctions`, `strictEnums`/`nonStrictEnums`, `noStringConversion`.
-- Per-target sections (`compilerOpts.osx`, `linkerOpts.linux`, ...) when flags differ by platform.
-- Flags from CLI options, `pkg-config --cflags/--libs` and an optional `natigen.toml` config.
-- Deterministic output (sorted keys, stable ordering) so diffs stay readable.
-- Optional custom-declarations block after `---`, copied verbatim from a user file.
+## 4. `.def` generation
+- Write `headers`, `headerFilter`, `package`, `compilerOpts`, `linkerOpts`, plus optional `staticLibraries`, `libraryPaths`, `excludedFunctions`.
+- Per-platform keys (`compilerOpts.osx`, `linkerOpts.linux`) when flags differ.
+- Deterministic output: stable key order and sorted lists.
 
-## 5. CLI interface
-- `natigen generate <headers...> --package <pkg> -o <file.def> [--target <triple>] [-I ..] [-D ..] [--pkg-config <name>] [--link <lib>]`
-- `natigen scan <headers...>`: print discovered headers and symbols without writing a file.
-- `natigen check <file.def>`: verify that the `.def` is current against the headers (non-zero exit on drift, for CI).
-- Exit codes and error messages documented in the README.
+## 5. CLI arguments
+- `natigen <headers-path...> -o <out.def> [--package <pkg>] [--compiler-opt <flag>]... [--linker-opt <flag>]... [--target <triple>]`
+- `--check`: compare against an existing `.def` and exit non-zero on drift (for CI).
+- `--help`, clear error messages and documented exit codes.
 
-## 6. Testing approach
-- Unit tests for the `.def` writer and the config/flag merging (golden files).
-- Fixture C/C++ headers (plain C, nested includes, macros, enums, C++ `extern "C"`), with golden `.def` outputs.
-- End-to-end test: generate a `.def`, run `cinterop` on it, and compile a tiny Kotlin/Native program that calls the library.
-- Real-library smoke tests in CI: zlib, sqlite3, libcurl.
-- CI on macOS arm64 and Linux x64/arm64; libclang pinned per runner.
-
-## 7. Release
-- Prebuilt binaries attached to GitHub releases; later a Gradle plugin that runs natigen before `cinterop`.
+## 6. Testing with real C/C++ headers
+- Golden tests: fixture headers (plain C, nested includes, macros, enums, C++ `extern "C"`) and expected `.def` files.
+- Real libraries: zlib, sqlite3, libcurl. Generate the `.def`, run `cinterop`, and compile and run a small Kotlin/Native program against it.
+- CI on macOS arm64 and Linux x64/arm64 with a pinned libclang.
