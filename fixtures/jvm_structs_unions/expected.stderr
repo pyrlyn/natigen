@@ -1,0 +1,2 @@
+exit: 0
+$CASE/structs.h:31:8: warning: layout of struct 'flags_word' is not reproduced (bit-fields); emitting a byte sequence of 8 bytes without field accessors
