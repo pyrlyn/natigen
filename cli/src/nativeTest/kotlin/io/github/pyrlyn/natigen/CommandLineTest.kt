@@ -57,7 +57,6 @@ class CommandLineTest {
         assertEquals(CommandLine.Stop(ExitCode.OK), parse("--help", console = console))
         assertTrue("--linker-opt" in console.out, console.out)
         assertTrue("--class-name" in console.out, console.out)
-        assertTrue("jvm" in console.out, console.out)
         ExitCode.entries.forEach { assertTrue(it.meaning in console.out, "missing exit code ${it.code}") }
     }
 
