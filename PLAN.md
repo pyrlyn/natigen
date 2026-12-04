@@ -51,3 +51,17 @@ natigen is a Kotlin/Native command-line tool. It takes C/C++ header files as inp
 - Golden tests: fixture headers (plain C, nested includes, macros, enums, C++ `extern "C"`) and expected `.def` files.
 - Real libraries: zlib, sqlite3, libcurl. Generate the `.def`, run `cinterop`, and compile and run a small Kotlin/Native program against it.
 - CI on macOS arm64 and Linux x64/arm64 with a pinned libclang.
+
+## Phase 2: C bindings for C++ classes and templates
+
+Not part of the initial release. Phase 1 (steps 1-6) covers C headers and `extern "C"` APIs only; Phase 2 starts after that ships.
+
+`cinterop` understands only C (and Objective-C), so natigen generates a pure-C wrapper layer for C++ APIs: a C header plus a C++ shim source (`extern "C"` functions) compiled into a static library, and a `.def` that points at both.
+
+- Classes: each class maps to a C struct whose first field is a vtable pointer (`struct Foo { const struct Foo_vtable *vtbl; ... }`) when the class has virtual methods, or to an opaque handle when layout must stay hidden. The shim owns the real C++ object.
+- Methods: become free functions with an explicit `this` pointer as the first argument, e.g. `int Foo_size(const struct Foo *self)`. Overloads get stable mangled-suffix names (`Foo_add_int`, `Foo_add_double`).
+- Virtual methods: called through the vtable pointer so overrides in derived classes still dispatch correctly.
+- Constructors and destructors: become alloc/free functions, `struct Foo *Foo_new(...)` and `void Foo_free(struct Foo *self)`; each constructor overload gets its own `Foo_new_*`.
+- Templates: never bound generically. The user lists explicit instantiations with concrete type arguments (for example `std::vector<int>`, `Box<float>`) in `natigen.toml` or via `--instantiate`; natigen emits the explicit instantiation in the shim and a separately named C wrapper per instantiation (`vector_int_push_back`).
+- Exceptions: caught at the shim boundary and turned into error codes plus a `natigen_last_error()` message; nothing unwinds into Kotlin.
+- Tests: golden tests for classes, inheritance, virtual dispatch, overloads, constructors/destructors and listed template instantiations, plus an end-to-end Kotlin/Native call through the generated shim.
