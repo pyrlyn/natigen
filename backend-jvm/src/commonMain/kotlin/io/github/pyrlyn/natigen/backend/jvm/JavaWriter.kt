@@ -69,7 +69,9 @@ internal class JavaWriter(private val bindings: Bindings) {
                     val argument = if (isFileName(library)) JavaNames.stringLiteral(library) else "System.mapLibraryName(${JavaNames.stringLiteral(library)})"
                     "SymbolLookup.libraryLookup($argument, Arena.global())"
                 } + "SymbolLookup.loaderLookup()" + "LINKER.defaultLookup()"
-                line("return ${lookups.joinToString(".or(")}${")".repeat(lookups.size - 1)};")
+                // Left-associative chain: a.or(b).or(c).
+                val chain = lookups.drop(1).fold(lookups.first()) { accumulated, next -> "$accumulated.or($next)" }
+                line("return $chain;")
             }
         }
         code.blank()
