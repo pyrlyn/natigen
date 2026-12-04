@@ -1,0 +1,10 @@
+language c
+header input first.h
+header input second.h
+header project common.h
+header project shared.h
+function first_id(typedef shared_ref ref) -> typedef id_t_ @first.h:5
+function second_id(typedef shared_ref ref) -> typedef id_t_ @second.h:6
+struct shared_ref { typedef id_t_ id } size=4 align=4 @shared.h:3
+typedef id_t_ = unsigned int @common.h:4
+typedef shared_ref = struct shared_ref @shared.h:3

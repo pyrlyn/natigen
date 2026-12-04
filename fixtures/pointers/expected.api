@@ -1,0 +1,12 @@
+language c
+header input pointers.h
+function db_close(ptr<typedef db_handle> handle) -> void @pointers.h:7
+function db_keys(ptr<typedef db_handle> handle, ptr<ptr<ptr<char>>> keys_out, ptr<unsigned long> count_out) -> int @pointers.h:8
+function db_names(ptr<const typedef db_handle> handle) -> ptr<const ptr<const char>> @pointers.h:9
+function db_open(ptr<const char> path) -> ptr<typedef db_handle> @pointers.h:6
+function db_set_userdata(ptr<typedef db_handle> handle, ptr<const void> data) -> void @pointers.h:11
+function db_userdata(ptr<typedef db_handle> handle) -> ptr<void> @pointers.h:10
+function parser_new() -> ptr<struct parser> @pointers.h:12
+struct db_handle opaque @pointers.h:3
+struct parser opaque @pointers.h:4
+typedef db_handle = struct db_handle @pointers.h:3

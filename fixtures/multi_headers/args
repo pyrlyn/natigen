@@ -1,0 +1,4 @@
+include/mylib
+-I
+include
+--exclude=internal/**

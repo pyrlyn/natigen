@@ -1,0 +1,7 @@
+language c
+header input mylib/detail/math.h
+header input mylib/mylib.h
+header input mylib/types.h
+function mylib_distance(typedef mylib_id a, typedef mylib_id b) -> typedef int64_t @include/mylib/detail/math.h:6
+function mylib_next(typedef mylib_id id) -> typedef mylib_id @include/mylib/mylib.h:8
+typedef mylib_id = typedef uint64_t @include/mylib/types.h:6

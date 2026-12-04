@@ -1,0 +1,2 @@
+enums.h
+--compiler-opt=-std=c23

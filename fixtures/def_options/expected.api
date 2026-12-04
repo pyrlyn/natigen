@@ -1,0 +1,4 @@
+language c
+header input api.h
+function api_debug_hook(int level) -> int @api.h:4
+function api_init() -> int @api.h:3

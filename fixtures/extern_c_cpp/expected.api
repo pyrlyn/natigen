@@ -1,0 +1,7 @@
+language c++
+header input engine.hpp
+function engine_create(typedef size_t threads) -> ptr<typedef engine> @engine.hpp:11
+function engine_destroy(ptr<typedef engine> e) -> void @engine.hpp:12
+function engine_run(ptr<typedef engine> e, ptr<const char> script) -> int @engine.hpp:13
+struct engine opaque @engine.hpp:9
+typedef engine = struct engine @engine.hpp:9

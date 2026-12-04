@@ -1,0 +1,11 @@
+language c
+header input nested.h
+function outer_value(typedef outer_ref outer) -> typedef level2_t @nested.h:18
+struct inner { typedef level2_t value } size=4 align=4 @nested.h:8
+struct outer { struct inner first; struct inner second; enum outer_state state } size=12 align=4 @nested.h:7
+enum outer_state : unsigned int { OUTER_IDLE=0, OUTER_BUSY=1 } @nested.h:12
+typedef base_t = int @nested.h:3
+typedef level1_t = typedef base_t @nested.h:4
+typedef level2_t = typedef level1_t @nested.h:5
+typedef outer_ref = ptr<typedef outer_t> @nested.h:16
+typedef outer_t = struct outer @nested.h:15

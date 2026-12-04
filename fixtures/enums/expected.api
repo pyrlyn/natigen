@@ -1,0 +1,11 @@
+language c
+header input enums.h
+function clamp_level(typedef level_t level) -> typedef level_t @enums.h:34
+function has_permission(unsigned int granted, enum permission wanted) -> int @enums.h:33
+function mix(enum color a, enum color b) -> enum color @enums.h:32
+enum <anonymous> : unsigned int { BUFFER_SIZE=4096 } @enums.h:28
+enum color : unsigned int { COLOR_RED=0, COLOR_GREEN=1, COLOR_BLUE=2 } @enums.h:3
+enum level_t : int { LEVEL_LOW=-1, LEVEL_MID=0, LEVEL_HIGH=1 } @enums.h:22
+enum permission : unsigned int { PERMISSION_NONE=0, PERMISSION_READ=1, PERMISSION_WRITE=2, PERMISSION_EXECUTE=4, PERMISSION_ALL=7 } @enums.h:9
+enum small_code : unsigned char fixed { SMALL_OK=0, SMALL_FAIL=200 } @enums.h:17
+typedef level_t = enum level_t @enums.h:26

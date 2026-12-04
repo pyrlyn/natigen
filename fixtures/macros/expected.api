@@ -1,0 +1,9 @@
+language c
+header input macros.h
+function version() -> int @macros.h:14
+macro GREETING = "hello" @macros.h:8
+macro MASK = ( 0xFFu & ~ 0x0Fu ) @macros.h:9
+macro PI = 3.14159 @macros.h:7
+macro VERSION = ( ( VERSION_MAJOR << 16 ) | VERSION_MINOR ) @macros.h:6
+macro VERSION_MAJOR = 2 @macros.h:4
+macro VERSION_MINOR = 13 @macros.h:5

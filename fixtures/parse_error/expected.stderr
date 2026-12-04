@@ -1,0 +1,3 @@
+exit: 4
+$CASE/broken.h:4:18: error: expected parameter declarator
+$CASE/broken.h:4:18: error: expected ')'
