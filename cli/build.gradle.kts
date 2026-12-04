@@ -14,6 +14,7 @@ kotlin {
             implementation(project(":core"))
             implementation(project(":clang"))
             implementation(project(":backend-def"))
+            implementation(project(":backend-jvm"))
             implementation(libs.clikt.core)
             implementation(libs.kotlinx.io.core)
         }

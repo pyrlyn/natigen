@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 
-include(":core", ":clang", ":backend-def", ":cli", ":e2e")
+include(":core", ":clang", ":backend-def", ":backend-jvm", ":cli", ":e2e")

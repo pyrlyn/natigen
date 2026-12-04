@@ -1,0 +1,10 @@
+language c++
+header input widgets.hpp
+function widgets_count() -> int @widgets.hpp:3
+c++ class Widget @widgets.hpp:5
+c++ class Point @widgets.hpp:11
+c++ class_template Box @widgets.hpp:18
+c++ function_template identity @widgets.hpp:23
+c++ cxx_function scale @widgets.hpp:26
+c++ scoped_enum Mode @widgets.hpp:29
+c++ cxx_function cpp_only @widgets.hpp:31

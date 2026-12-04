@@ -3,6 +3,7 @@ package io.github.pyrlyn.natigen
 import io.github.pyrlyn.natigen.backend.BackendConfig
 import io.github.pyrlyn.natigen.backend.BackendRegistry
 import io.github.pyrlyn.natigen.backend.def.DefBackend
+import io.github.pyrlyn.natigen.backend.jvm.JvmBackend
 import io.github.pyrlyn.natigen.clang.ClangParser
 import io.github.pyrlyn.natigen.clang.Libclang
 import io.github.pyrlyn.natigen.clang.LibclangLocator
@@ -15,7 +16,7 @@ import io.github.pyrlyn.natigen.model.Diagnostic
 import io.github.pyrlyn.natigen.model.hasErrors
 import kotlinx.io.IOException
 
-fun defaultRegistry(): BackendRegistry = BackendRegistry(listOf(DefBackend()))
+fun defaultRegistry(): BackendRegistry = BackendRegistry(listOf(DefBackend(), JvmBackend()))
 
 /** Parses [argv] and runs natigen; everything is printed to [console]. */
 fun runNatigen(argv: List<String>, console: Console, registry: BackendRegistry = defaultRegistry()): ExitCode =

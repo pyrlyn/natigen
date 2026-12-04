@@ -15,6 +15,9 @@ import kotlin.test.fail
  * naming a file or directory of the case are made absolute), and the expected results:
  *
  * - `expected.def`: the generated `.def`, when one is written;
+ * - `expected.java`: the generated Java source of the `jvm` backend. An `output` file in the case
+ *   directory names the output file (e.g. `jvm_functions.java`), which picks the golden extension and
+ *   the default class name; without it the output file is `<case>.def`;
  * - `expected.api`: the parsed model, when parsing succeeds;
  * - `expected.stderr`: the exit code and everything printed to stderr.
  *
@@ -33,7 +36,8 @@ class GoldenTest {
     }
 
     private fun runCase(case: String, update: Boolean): List<String> {
-        val output = "$SystemTemporaryDirectory/natigen-golden/${case.substringAfterLast('/')}.def"
+        val outputName = readTextOrNull("$case/$OUTPUT_FILE")?.trim()?.ifEmpty { null } ?: "${case.substringAfterLast('/')}.def"
+        val output = "$SystemTemporaryDirectory/natigen-golden/${case.substringAfterLast('/')}/$outputName"
         if (SystemFileSystem.exists(Path(output))) SystemFileSystem.delete(Path(output))
         val arguments = readTextOrNull("$case/args").orEmpty().lines().filter { it.isNotBlank() }.map { argument ->
             if (!argument.startsWith("-") && SystemFileSystem.exists(Path("$case/$argument"))) "$case/$argument" else argument
@@ -42,7 +46,7 @@ class GoldenTest {
         val console = RecordingConsole()
         val exitCode = runNatigen(arguments, console)
         val actual = mutableMapOf("expected.stderr" to "exit: ${exitCode.code}\n${console.err}")
-        readTextOrNull(output)?.let { actual["expected.def"] = it }
+        readTextOrNull(output)?.let { actual[outputGolden(case)] = it }
         apiDump(arguments, case)?.let { actual["expected.api"] = it }
 
         val normalized = actual.mapValues { it.value.replace(case, "\$CASE") }
@@ -57,6 +61,15 @@ class GoldenTest {
         }
     }
 
+    /**
+     * The golden file for the generated output: `expected.<extension>` named by the output file's
+     * extension in `output` (`jvm_functions.java` gives `expected.java`), or `expected.def`.
+     */
+    private fun outputGolden(case: String): String {
+        val extension = readTextOrNull("$case/$OUTPUT_FILE")?.trim()?.substringAfterLast('.', missingDelimiterValue = "")
+        return if (extension.isNullOrEmpty()) "expected.def" else "expected.$extension"
+    }
+
     private fun apiDump(arguments: List<String>, case: String): String? {
         val commandLine = NatigenCommand(defaultRegistry(), RecordingConsole()).parseCommandLine(arguments)
         val invocation = (commandLine as? CommandLine.Run)?.invocation ?: return null
@@ -65,7 +78,8 @@ class GoldenTest {
     }
 
     private companion object {
-        val GOLDEN_FILES = listOf("expected.def", "expected.api", "expected.stderr")
+        const val OUTPUT_FILE = "output"
+        val GOLDEN_FILES = listOf("expected.def", "expected.java", "expected.api", "expected.stderr")
     }
 }
 

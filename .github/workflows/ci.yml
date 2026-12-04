@@ -72,7 +72,7 @@ jobs:
       - name: Build and test
         run: gradle build linuxX64Test :e2e:linuxX64Test --console=plain
       - name: Cross-build linuxArm64 binaries
-        run: gradle :cli:linkReleaseExecutableLinuxX64 :cli:linkReleaseExecutableLinuxArm64 :core:linkDebugTestLinuxArm64 :clang:linkDebugTestLinuxArm64 :backend-def:linkDebugTestLinuxArm64 :cli:linkDebugTestLinuxArm64 --console=plain
+        run: gradle :cli:linkReleaseExecutableLinuxX64 :cli:linkReleaseExecutableLinuxArm64 :core:linkDebugTestLinuxArm64 :clang:linkDebugTestLinuxArm64 :backend-def:linkDebugTestLinuxArm64 :backend-jvm:linkDebugTestLinuxArm64 :cli:linkDebugTestLinuxArm64 --console=plain
       - uses: actions/upload-artifact@v7
         with:
           name: natigen-linux-x64
@@ -85,6 +85,7 @@ jobs:
             core/build/bin/linuxArm64/debugTest/test.kexe
             clang/build/bin/linuxArm64/debugTest/test.kexe
             backend-def/build/bin/linuxArm64/debugTest/test.kexe
+            backend-jvm/build/bin/linuxArm64/debugTest/test.kexe
             cli/build/bin/linuxArm64/debugTest/test.kexe
   linux-arm64:
     name: Linux arm64 (runs the cross-built binaries)
@@ -109,6 +110,8 @@ jobs:
         run: chmod +x clang/build/bin/linuxArm64/debugTest/test.kexe && clang/build/bin/linuxArm64/debugTest/test.kexe
       - name: Test backend-def
         run: chmod +x backend-def/build/bin/linuxArm64/debugTest/test.kexe && backend-def/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Test backend-jvm
+        run: chmod +x backend-jvm/build/bin/linuxArm64/debugTest/test.kexe && backend-jvm/build/bin/linuxArm64/debugTest/test.kexe
       - name: Test cli
         run: chmod +x cli/build/bin/linuxArm64/debugTest/test.kexe && cli/build/bin/linuxArm64/debugTest/test.kexe
       - name: Smoke-test the release binary

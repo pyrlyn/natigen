@@ -1,0 +1,3 @@
+exit: 0
+$CASE/precise.h:7:12: warning: function 'precise_scale' is not bound: uses unsupported type long double
+$CASE/precise.h:6:13: warning: function 'precise_sum' is not bound: uses unsupported type long double

@@ -71,6 +71,8 @@ natigen <headers-or-dirs...> -o <out.def> [options]
   --static-library=<file>        staticLibraries
   --library-path=<dir>           libraryPaths
   --exclude-function=<name>      excludedFunctions
+  --class-name=<name>            jvm: name of the generated Java class
+  --library=<name>               jvm: native library to load for symbols
   --target=<triple>              parse for this clang target (default: host)
   --language=c|c++               default: C++ only for .hpp/.hh/.hxx inputs
   --include=<glob> --exclude=<glob>   filter headers found in input directories
@@ -122,7 +124,7 @@ The end-to-end tests on Linux need `zlib1g-dev`, `libsqlite3-dev` and `libcurl4-
 
 A fixed core (header discovery, libclang parsing, a language-neutral `ApiModel`) and pluggable
 backends that turn the model into files. Backends are pure: no file I/O, no libclang. Modules:
-`:core`, `:clang`, `:backend-def`, `:cli`, plus `:e2e`. See `PLAN.md` and
+`:core`, `:clang`, `:backend-def`, `:backend-jvm`, `:cli`, plus `:e2e`. See `PLAN.md` and
 [`docs/parser-choice.md`](docs/parser-choice.md).
 
 ## Limitations
@@ -131,7 +133,9 @@ backends that turn the model into files. Backends are pure: no file I/O, no libc
   reported as errors with their location; nothing C++ is bound. C wrappers for C++ are planned
   (Phase 2 in `PLAN.md`). For a `.hpp` whose C++ parts sit behind `#ifdef __cplusplus`, pass
   `--language c`.
-- Only the `def` backend exists (`kotlin` and `c-wrapper` are planned).
+- Backends: `def` (default, cinterop `.def` files) and `jvm` (Java source with JVM bindings through the
+  Foreign Function & Memory API, see [`docs/jvm-backend.md`](docs/jvm-backend.md)). `kotlin` and
+  `c-wrapper` are planned.
 - Global variables are not part of the model; cinterop still binds them from the headers.
 - natigen does not add the host's `/usr/include` to `compilerOpts.linux`. Kotlin/Native uses its
   own sysroot on Linux, so headers and libraries from apt usually need

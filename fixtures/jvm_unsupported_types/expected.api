@@ -1,0 +1,7 @@
+language c
+header input precise.h
+function precise_scale(typedef extended_t value) -> typedef extended_t @precise.h:7
+function precise_sum(unsupported<long double> a, unsupported<long double> b) -> unsupported<long double> @precise.h:6
+function store_wide(ptr<unsupported<__int128>> slot) -> void @precise.h:8
+function to_double(double value) -> double @precise.h:5
+typedef extended_t = unsupported<long double> @precise.h:3
