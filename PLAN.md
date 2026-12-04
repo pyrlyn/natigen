@@ -8,6 +8,12 @@ natigen is a Kotlin/Native command-line tool. It takes C/C++ header files as inp
 - Tools pinned in `mise.toml`; modules `:core` (model + writer), `:clang` (libclang bindings), `:cli`.
 
 ## 2. libclang integration
+- Requirement: do not write a C/C++ parser from scratch. Evaluate existing mature parsers first and build on the best fit; record the decision in `docs/parser-choice.md`.
+- Primary option: libclang (stable C API, full C and C++ semantics, macros, target triples). Kotlin/Native's own `cinterop` uses it too, so results match what `cinterop` sees.
+- Also evaluated:
+  - CastXML: dumps clang's AST as XML; useful as an out-of-process fallback.
+  - tree-sitter-c / tree-sitter-cpp: fast and robust but syntax-only (no types, no preprocessor), so only for quick scans.
+  - Prior art to borrow from (not dependencies): Rust `bindgen` and Java `jextract` (both libclang-based), and the Kotlin/Native interop indexer.
 - Kotlin/Native bindings to the libclang C API (`clang-c/Index.h`) via `cinterop` with a hand-written `libclang.def`. JNI is not used: it only applies to the JVM.
 - libclang lookup order: `--libclang`, `LIBCLANG_PATH`, `llvm-config --libdir`, then Homebrew/apt defaults.
 - A thin safe wrapper over `CXIndex`, `CXTranslationUnit` and cursors with explicit disposal.
@@ -29,6 +35,19 @@ natigen is a Kotlin/Native command-line tool. It takes C/C++ header files as inp
 - `--help`, clear error messages and documented exit codes.
 
 ## 6. Testing with real C/C++ headers
+- Comprehensive unit tests, one fixture header plus golden `.def` per case:
+  - simple functions (void, scalar args, variadic);
+  - structs and unions, including anonymous and packed;
+  - enums (plain, typed, flag-style) and their strict/non-strict mapping;
+  - macros (constants, expressions, function-like macros that must be skipped);
+  - pointers, const pointers, pointer-to-pointer, opaque handles;
+  - fixed-size and flexible arrays;
+  - function pointers and callback typedefs;
+  - nested types (structs inside structs, typedef chains);
+  - C++ classes behind `extern "C"` wrappers, plus clear errors for unsupported C++ (classes and templates are reported, not bound, since `cinterop` is C/Objective-C only);
+  - templates: detected and reported as unsupported;
+  - include guards and `#pragma once` (no duplicate headers);
+  - multiple headers with cross-includes, `headerFilter` correctness, and system-header exclusion.
 - Golden tests: fixture headers (plain C, nested includes, macros, enums, C++ `extern "C"`) and expected `.def` files.
 - Real libraries: zlib, sqlite3, libcurl. Generate the `.def`, run `cinterop`, and compile and run a small Kotlin/Native program against it.
 - CI on macOS arm64 and Linux x64/arm64 with a pinned libclang.
