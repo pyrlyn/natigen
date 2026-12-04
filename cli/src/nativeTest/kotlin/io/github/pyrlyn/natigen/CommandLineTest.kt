@@ -1,6 +1,7 @@
 package io.github.pyrlyn.natigen
 
 import io.github.pyrlyn.natigen.backend.def.DefBackend
+import io.github.pyrlyn.natigen.backend.jvm.JvmBackend
 import io.github.pyrlyn.natigen.model.Language
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,6 +37,13 @@ class CommandLineTest {
     }
 
     @Test
+    fun jvmBackendIsSelectableWithItsOptions() {
+        val invocation = invocation("a.h", "-o", "a.java", "--backend", "jvm", "--class-name", "Api", "--library", "z", "--library", "m")
+        assertEquals("jvm", invocation.backend)
+        assertEquals(mapOf(JvmBackend.CLASS_NAME to listOf("Api"), JvmBackend.LIBRARY to listOf("z", "m")), invocation.backendOptions)
+    }
+
+    @Test
     fun usageErrorsExitWithUsageCode() {
         assertEquals(CommandLine.Stop(ExitCode.USAGE), parse("a.h"))
         assertEquals(CommandLine.Stop(ExitCode.USAGE), parse("-o", "a.def"))
@@ -48,6 +56,8 @@ class CommandLineTest {
         val console = RecordingConsole()
         assertEquals(CommandLine.Stop(ExitCode.OK), parse("--help", console = console))
         assertTrue("--linker-opt" in console.out, console.out)
+        assertTrue("--class-name" in console.out, console.out)
+        assertTrue("jvm" in console.out, console.out)
         ExitCode.entries.forEach { assertTrue(it.meaning in console.out, "missing exit code ${it.code}") }
     }
 

@@ -1,0 +1,9 @@
+language c
+header input callbacks.h
+function current_callback() -> typedef event_callback @callbacks.h:14
+function register_callback(typedef event_callback callback, ptr<void> user_data) -> void @callbacks.h:12
+function signal_handler(int signal, ptr<fn(int) -> void> handler) -> ptr<fn(int) -> void> @callbacks.h:15
+function sort_items(ptr<void> items, unsigned long count, unsigned long size, ptr<typedef compare_fn> compare) -> void @callbacks.h:13
+struct handlers { typedef event_callback on_event; ptr<fn(int, ptr<const char>) -> int> on_error; ptr<void> user_data } size=24 align=8 @callbacks.h:6
+typedef compare_fn = fn(ptr<const void>, ptr<const void>) -> int @callbacks.h:4
+typedef event_callback = ptr<fn(int, ptr<void>) -> void> @callbacks.h:3

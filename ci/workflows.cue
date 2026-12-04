@@ -36,7 +36,7 @@ _linuxLlvmEnv: {
 }
 
 // Test executables of every module that has tests, for the cross-compiled linuxArm64 job.
-_testModules: ["core", "clang", "backend-def", "cli"]
+_testModules: ["core", "clang", "backend-def", "backend-jvm", "cli"]
 
 // Read by ci/generate.sh: one YAML file per workflow.
 names: strings.Join([for name, _ in workflows {name}], "\n")

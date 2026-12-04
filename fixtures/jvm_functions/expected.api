@@ -1,0 +1,9 @@
+language c
+header input functions.h
+function add(int a, int b) -> int @functions.h:5
+function is_ready() -> bool @functions.h:8
+function legacy() -> int @functions.h:10
+function log_message(ptr<const char> format, ...) -> int @functions.h:9
+function reset() -> void @functions.h:4
+function scale(float factor, double value) -> double @functions.h:7
+function widen(unsigned char small, short medium, long large) -> unsigned long long @functions.h:6

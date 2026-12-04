@@ -1,0 +1,11 @@
+language c
+header input structs.h
+function midpoint(struct point a, struct point b) -> struct point @structs.h:43
+function parse_number(ptr<const char> text) -> union number @structs.h:44
+struct complex_pair { double re; double im } size=16 align=8 @structs.h:38
+struct flags_word { unsigned int ready : 1; unsigned int mode : 3; unsigned int <member> : 0; unsigned int count : 12 } size=8 align=4 @structs.h:31
+union number { int i; float f; double d } size=8 align=8 @structs.h:8
+struct packed_header { char kind; int length } size=5 align=1 packed @structs.h:26
+struct point { int x; int y } size=8 align=4 @structs.h:3
+struct tagged { int tag; inline union <anonymous> { int as_int; float as_float } size=4 align=4 <member>; inline struct <anonymous> { short width; short height } size=4 align=2 size } size=12 align=4 @structs.h:14
+typedef complex_pair = struct complex_pair @structs.h:41
