@@ -46,6 +46,8 @@ import kotlinx.io.files.SystemFileSystem
 /**
  * What to parse. [headers] and [inputDirectories] are absolute; [compilerOptions] are the user's
  * clang flags and end up in the model (and so in the `.def`); [target] is a clang triple.
+ * [sysroot] comes from [SysrootResolver] and is used for parsing only. [hostCompilerOptions]
+ * (from pkg-config) describe this machine: clang sees them, the model does not.
  */
 data class ParseRequest(
     val headers: List<String>,
@@ -53,27 +55,30 @@ data class ParseRequest(
     val language: Language,
     val compilerOptions: List<String>,
     val target: String?,
+    val sysroot: String? = null,
+    val hostCompilerOptions: List<String> = emptyList(),
 )
 
 /** [model] is null when clang reported errors; they are in [diagnostics]. */
 data class ParseResult(val model: ApiModel?, val diagnostics: List<Diagnostic>)
 
 /** Parses all headers as one translation unit (an in-memory umbrella file that includes them). */
-class ClangParser(
-    private val resourceDirectory: String?,
-    private val defaultSysroot: (target: String?) -> String? = ::hostSysroot,
-) {
+class ClangParser(private val resourceDirectory: String?) {
     private val canonical = mutableMapOf<String, String>()
 
     fun parse(request: ParseRequest): ParseResult {
-        val flags = CompilerFlags(request.compilerOptions)
-        val sysroot = flags.sysroot ?: defaultSysroot(request.target ?: flags.target)
+        request.headers.firstOrNull { path -> path.any { it == '"' || it == '\n' } }?.let {
+            return failure("cannot include a header whose path contains a double quote or a line break: $it")
+        }
+        val flags = CompilerFlags(request.compilerOptions + request.hostCompilerOptions)
+        val sysroot = flags.sysroot ?: request.sysroot
         val systemDirectories = (flags.systemIncludeDirectories + systemIncludeDirectories(sysroot ?: "")).map(::canonicalPath)
         val layout = IncludeLayout(
             userIncludeDirectories = flags.includeDirectories.map(::canonicalPath),
             systemDirectories = systemDirectories,
             inputs = request.headers,
             inputDirectories = request.inputDirectories,
+            sharedRoots = SHARED_PREFIXES.map(::canonicalPath),
         )
         val modelOptions = CompilerFlags.merge(request.compilerOptions, layout.addedIncludeDirectories.map { "-I$it" })
         val arguments = buildList {
@@ -85,6 +90,7 @@ class ClangParser(
                 addAll(listOf(RESOURCE_DIR, resourceDirectory))
             }
             addAll(modelOptions)
+            addAll(request.hostCompilerOptions)
         }
         val umbrella = request.headers.joinToString("\n", postfix = "\n") { "#include \"$it\"" }
         val index = ng_createIndex(0, 0) ?: return failure("libclang could not create an index")
@@ -108,8 +114,21 @@ class ClangParser(
 
     private fun failure(message: String) = ParseResult(null, listOf(Diagnostic(Severity.ERROR, message)))
 
-    /** Errors only: warnings in third-party headers are noise for a binding generator. */
-    private fun diagnostics(unit: CXTranslationUnit): List<Diagnostic> = (0u until ng_getNumDiagnostics(unit)).mapNotNull { i ->
+    /**
+     * Errors only: warnings in third-party headers are noise for a binding generator. A missing
+     * header gets a note on how to make clang find it.
+     */
+    private fun diagnostics(unit: CXTranslationUnit): List<Diagnostic> {
+        val errors = errors(unit)
+        if (errors.none { FILE_NOT_FOUND in it.message }) return errors
+        return errors + Diagnostic(
+            Severity.NOTE,
+            "add the directory that holds the missing header with -I DIR (include-dir in natigen.toml), " +
+                "--pkg-config NAME for an installed library, or --sysroot for another target's system headers",
+        )
+    }
+
+    private fun errors(unit: CXTranslationUnit): List<Diagnostic> = (0u until ng_getNumDiagnostics(unit)).mapNotNull { i ->
         val diagnostic = ng_getDiagnostic(unit, i)
         try {
             val severity = ng_getDiagnosticSeverity(diagnostic)
@@ -189,11 +208,12 @@ class ClangParser(
         const val UMBRELLA_PATH = "/natigen/umbrella.h"
         const val RESOURCE_DIR = "-resource-dir"
         val MULTIARCH = Regex("""[a-z0-9_]+-linux-gnu[a-z0-9_]*""")
-    }
-}
+        const val FILE_NOT_FOUND = "file not found"
 
-/** On macOS the SDK holds libc; libclang does not find it on its own. Elsewhere `/` is the sysroot. */
-private fun hostSysroot(target: String?): String? {
-    if (!hostIsMacOs() || (target != null && "apple" !in target)) return null
-    return runForOutput("xcrun --show-sdk-path")
+        /**
+         * Package-manager prefixes that hold the headers of many unrelated libraries. A header
+         * next to an input in one of them is not part of the input's library.
+         */
+        val SHARED_PREFIXES = listOf("/usr/local/include", "/opt/homebrew/include", "/opt/local/include")
+    }
 }

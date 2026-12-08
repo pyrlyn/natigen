@@ -1,6 +1,7 @@
 package io.github.pyrlyn.natigen.backend.def
 
 import io.github.pyrlyn.natigen.backend.BackendConfig
+import io.github.pyrlyn.natigen.backend.HostFlags
 import io.github.pyrlyn.natigen.model.CppDeclaration
 import io.github.pyrlyn.natigen.model.CppKind
 import io.github.pyrlyn.natigen.model.FloatingKind
@@ -91,5 +92,35 @@ class DefBackendTest {
     fun outputIsDeterministic() {
         val config = BackendConfig("a.def", mapOf(DefBackend.LINKER_OPT to listOf("-lz")))
         assertEquals(generate(config), generate(config))
+    }
+
+    @Test
+    fun unknownPlatformSuffixesAreWarningsWithASuggestion() {
+        val config = BackendConfig(
+            "a.def",
+            mapOf(DefBackend.PLATFORM_LINKER_OPT to listOf("macos:-lz", "linx:-ldl", "linux_x64:-lm", "mingw:-lws2_32")),
+        )
+        val diagnostics = backend.validate(model(), config)
+        assertEquals(listOf(Severity.WARNING, Severity.WARNING), diagnostics.map { it.severity }, diagnostics.toString())
+        assertTrue(diagnostics.any { "'macos'" in it.message && "did you mean 'osx'" in it.message }, diagnostics.toString())
+        assertTrue(diagnostics.any { "'linx'" in it.message && "did you mean 'linux'" in it.message }, diagnostics.toString())
+    }
+
+    @Test
+    fun hostFlagsGoToTheHostPlatformAfterTheUsersFlags() {
+        val config = BackendConfig(
+            "a.def",
+            mapOf(DefBackend.PLATFORM_LINKER_OPT to listOf("osx:-framework", "osx:Foundation"), DefBackend.LINKER_OPT to listOf("-lm")),
+            HostFlags("osx", listOf("-I/opt/z/include"), listOf("-L/opt/z/lib", "-lz")),
+        )
+        val text = generate(config)
+        assertTrue("compilerOpts.osx = -I/opt/z/include\n" in text, text)
+        assertTrue("linkerOpts = -lm\n" in text, text)
+        assertTrue("linkerOpts.osx = -framework Foundation -L/opt/z/lib -lz\n" in text, text)
+    }
+
+    @Test
+    fun windowsOutputPathsGiveTheSamePackage() {
+        assertTrue("package = zlib\n" in generate(BackendConfig("C:\\work\\out\\zlib.def", emptyMap())))
     }
 }

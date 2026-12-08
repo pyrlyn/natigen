@@ -11,10 +11,16 @@ object Libclang {
 
     /** Opens the library at [path]; throws [LibclangNotFoundException] when it is not a usable libclang. */
     fun load(path: String) {
-        if (loadedPath == path) return
+        tryLoad(path)?.let { throw LibclangNotFoundException("cannot load libclang: $it") }
+    }
+
+    /** Opens the library at [path]; returns null on success, else why it could not be used. */
+    fun tryLoad(path: String): String? {
+        if (loadedPath == path) return null
         check(loadedPath == null) { "libclang is already loaded from $loadedPath" }
-        ng_load(path)?.let { throw LibclangNotFoundException("cannot load libclang: ${it.toKString()}") }
+        ng_load(path)?.let { return it.toKString() }
         loadedPath = path
+        return null
     }
 
     fun version(): String = ng_getClangVersion().consume()

@@ -50,7 +50,7 @@ class JvmBackend : Backend {
 
     private fun className(config: BackendConfig): String = config.single(CLASS_NAME) ?: JavaNames.defaultClassName(stem(config))
 
-    private fun stem(config: BackendConfig): String = config.output.substringAfterLast('/').substringBeforeLast('.').ifEmpty { DEFAULT_STEM }
+    private fun stem(config: BackendConfig): String = config.outputFileName.substringBeforeLast('.').ifEmpty { DEFAULT_STEM }
 
     companion object {
         const val ID = "jvm"

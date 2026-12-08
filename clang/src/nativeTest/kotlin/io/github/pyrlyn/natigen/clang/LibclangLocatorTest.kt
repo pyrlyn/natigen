@@ -6,32 +6,36 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** A set of files, with every parent directory implied; `/` or `\` separates segments. */
+internal class FakeFileSystem(val files: Set<String>, private val separator: Char = '/') {
+    val directories: Set<String> = files.flatMap { file ->
+        generateSequence(file.substringBeforeLast(separator)) { it.substringBeforeLast(separator, "").ifEmpty { null } }.toList()
+    }.toSet()
+
+    fun exists(path: String): Boolean = path in files || path in directories
+
+    fun list(directory: String): List<String> = (files + directories)
+        .filter { it.substringBeforeLast(separator) == directory }
+        .map { it.substringAfterLast(separator) }
+}
+
 class LibclangLocatorTest {
-    private class FakeFileSystem(files: Set<String>) {
-        val files = files
-        val directories: Set<String> = files.flatMap { file ->
-            generateSequence(file.substringBeforeLast('/')) { it.substringBeforeLast('/', "").ifEmpty { null } }.toList()
-        }.toSet()
-
-        fun list(directory: String): List<String> =
-            files.filter { it.substringBeforeLast('/') == directory }.map { it.substringAfterLast('/') } +
-                directories.filter { it.substringBeforeLast('/') == directory }.map { it.substringAfterLast('/') }
-    }
-
     private fun locator(
         files: Set<String>,
-        macOs: Boolean = false,
+        host: HostOs = HostOs.LINUX,
         env: Map<String, String> = emptyMap(),
         llvmConfig: String? = null,
+        xcode: String? = null,
     ): LibclangLocator {
-        val fs = FakeFileSystem(files)
+        val fs = FakeFileSystem(files, if (host == HostOs.WINDOWS) '\\' else '/')
         return LibclangLocator(
-            isMacOs = macOs,
-            exists = { it in fs.files || it in fs.directories },
+            host = host,
+            exists = fs::exists,
             isDirectory = { it in fs.directories },
             listDirectory = fs::list,
             environment = { env[it] },
             llvmConfigLibDir = { llvmConfig },
+            xcodeDeveloperDir = { xcode },
         )
     }
 
@@ -71,15 +75,79 @@ class LibclangLocatorTest {
     }
 
     @Test
-    fun macOsLooksAtHomebrewFirst() {
-        val files = setOf("/opt/homebrew/opt/llvm/lib/libclang.dylib", "/Library/Developer/CommandLineTools/usr/lib/libclang.dylib")
-        assertEquals("/opt/homebrew/opt/llvm/lib/libclang.dylib", locator(files, macOs = true).locate(null))
+    fun versionsCompareAsNumbersNotText() {
+        // As text, "libclang-9" sorts after "libclang-18".
+        val files = setOf("/opt/l/libclang-9.so", "/opt/l/libclang-18.so")
+        assertEquals("/opt/l/libclang-18.so", locator(files, llvmConfig = "/opt/l").locate(null))
     }
 
     @Test
-    fun notFoundListsEveryCandidate() {
-        val error = assertFailsWith<LibclangNotFoundException> { locator(emptySet(), macOs = true).locate(null) }
-        assertTrue("/opt/homebrew/opt/llvm/lib/libclang.dylib" in error.message.orEmpty())
+    fun fedoraAndArchVersionedLibrariesAreFound() {
+        assertEquals("/usr/lib64/libclang.so.19.1", locator(setOf("/usr/lib64/libclang.so.19.1", "/usr/lib64/libclang.so.18.1")).locate(null))
+        assertEquals("/usr/lib64/llvm18/lib64/libclang.so.18", locator(setOf("/usr/lib64/llvm18/lib64/libclang.so.18")).locate(null))
+        assertEquals("/usr/lib/llvm17/lib/libclang.so", locator(setOf("/usr/lib/llvm17/lib/libclang.so")).locate(null))
+    }
+
+    @Test
+    fun macOsLooksAtHomebrewFirstThenVersionedKegsThenXcode() {
+        val files = setOf(
+            "/opt/homebrew/opt/llvm@17/lib/libclang.dylib",
+            "/opt/homebrew/opt/llvm@19/lib/libclang.dylib",
+            "/Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib",
+            "/Library/Developer/CommandLineTools/usr/lib/libclang.dylib",
+        )
+        val xcode = "/Applications/Xcode-beta.app/Contents/Developer"
+        assertEquals("/opt/homebrew/opt/llvm@19/lib/libclang.dylib", locator(files, HostOs.MACOS, xcode = xcode).locate(null))
+        assertEquals("/opt/homebrew/opt/llvm/lib/libclang.dylib", locator(files + "/opt/homebrew/opt/llvm/lib/libclang.dylib", HostOs.MACOS).locate(null))
+        val withoutBrew = files.filterNot { it.startsWith("/opt/homebrew") }.toSet()
+        assertEquals("$xcode/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib", locator(withoutBrew, HostOs.MACOS, xcode = xcode).locate(null))
+    }
+
+    @Test
+    fun windowsLooksInProgramFilesAndMsys2() {
+        val files = setOf("C:\\msys64\\clang64\\bin\\libclang.dll")
+        assertEquals("C:\\msys64\\clang64\\bin\\libclang.dll", locator(files, HostOs.WINDOWS).locate(null))
+        val programFiles = setOf("D:\\Apps\\LLVM\\bin\\libclang.dll", "C:\\msys64\\clang64\\bin\\libclang.dll")
+        assertEquals("D:\\Apps\\LLVM\\bin\\libclang.dll", locator(programFiles, HostOs.WINDOWS, env = mapOf("ProgramFiles" to "D:\\Apps")).locate(null))
+    }
+
+    @Test
+    fun windowsResourceDirectoryIsInLibNextToBin() {
+        val files = setOf("C:\\LLVM\\bin\\libclang.dll", "C:\\LLVM\\lib\\clang\\19\\include\\stddef.h")
+        assertEquals("C:\\LLVM\\lib\\clang\\19", locator(files, HostOs.WINDOWS).resourceDirectory("C:\\LLVM\\bin\\libclang.dll"))
+    }
+
+    @Test
+    fun notFoundListsEveryCandidateWithItsSourceAndAFix() {
+        val error = assertFailsWith<LibclangNotFoundException> { locator(emptySet(), HostOs.MACOS).locate(null) }
+        val message = error.message.orEmpty()
+        assertTrue("/opt/homebrew/opt/llvm/lib/libclang.dylib (Homebrew llvm)" in message, message)
+        assertTrue("brew install llvm" in message, message)
+        assertTrue("--libclang" in message, message)
+    }
+
+    @Test
+    fun automaticCandidatesThatDoNotLoadAreSkippedWithTheirReason() {
+        val files = setOf("/usr/local/opt/llvm/lib/libclang.dylib", "/Library/Developer/CommandLineTools/usr/lib/libclang.dylib")
+        val located = locator(files, HostOs.MACOS).load(null) { path -> if ("/usr/local" in path) "wrong architecture" else null }
+        assertEquals("/Library/Developer/CommandLineTools/usr/lib/libclang.dylib", located.path)
+        assertEquals("Xcode command line tools", located.source)
+        assertEquals(listOf("/usr/local/opt/llvm/lib/libclang.dylib" to "wrong architecture"), located.skipped.map { it.candidate.path to it.reason })
+    }
+
+    @Test
+    fun anExplicitLibraryThatDoesNotLoadIsAnErrorNotAFallback() {
+        val files = setOf("/custom/libclang.so", "/usr/lib/llvm-18/lib/libclang.so.1")
+        val error = assertFailsWith<LibclangNotFoundException> { locator(files).load("/custom") { "missing symbol clang_x" } }
+        assertTrue("--libclang: cannot load /custom/libclang.so: missing symbol clang_x" in error.message.orEmpty(), error.message)
+    }
+
+    @Test
+    fun whenNothingLoadsTheErrorNamesEveryFailure() {
+        val files = setOf("/usr/lib/llvm-18/lib/libclang.so.1")
+        val error = assertFailsWith<LibclangNotFoundException> { locator(files).load(null) { "too old" } }
+        assertTrue("/usr/lib/llvm-18/lib/libclang.so.1 (apt llvm-18): too old" in error.message.orEmpty(), error.message)
+        assertTrue("apt install libclang-dev" in error.message.orEmpty(), error.message)
     }
 
     @Test
