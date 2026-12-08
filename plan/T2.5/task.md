@@ -1,0 +1,11 @@
+---
+status: todo
+priority: P1
+complexity: 3
+readiness: 0%
+agent: 
+---
+
+# T2.5. Tests and documentation
+
+Golden, unit and e2e tests (zlib, sqlite3, libcurl), negative cases, Windows/Linux/macOS paths, repeatability; architecture, ABI and limitations docs. Part of T2.
