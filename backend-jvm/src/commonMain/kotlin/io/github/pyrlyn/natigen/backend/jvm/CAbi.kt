@@ -17,9 +17,12 @@ internal data class CAbi(
     val pointerBytes: Long,
     val longBytes: Long,
     val wcharBytes: Long,
-    /** Plain `char` is unsigned on ARM and AArch64 Linux, signed elsewhere. */
+    /** Plain `char` is unsigned on ARM and AArch64 Linux and Android, signed on Apple, Windows and x86. */
     val plainCharSigned: Boolean,
-    /** 80-bit x87 `long double` on x86, 128-bit quad on AArch64 Linux, same as `double` on Apple arm64. */
+    /**
+     * 80-bit x87 `long double` on x86 (MinGW included), 128-bit quad on AArch64 Linux, the same
+     * as `double` on Apple ARM, 32-bit ARM (AAPCS) and MSVC.
+     */
     val longDouble: LongDouble,
 ) {
     enum class LongDouble { X87, QUAD, DOUBLE }
@@ -46,7 +49,8 @@ internal data class CAbi(
 
     companion object {
         private val WINDOWS = listOf("windows", "mingw", "cygwin")
-        private val ARCH_32 = listOf("i386", "i486", "i586", "i686", "armv6", "armv7", "armv7k", "thumbv7")
+        // arm64_32 (watchOS) runs AArch64 code with 32-bit pointers and long.
+        private val ARCH_32 = listOf("i386", "i486", "i586", "i686", "armv6", "armv7", "armv7k", "armv7s", "thumbv7", "arm64_32")
         private val ARM = listOf("aarch64", "arm64", "armv", "thumbv")
 
         /** [target] is the clang target triple stored in the model, e.g. `arm64-apple-macosx15.0.0`. */
@@ -57,9 +61,17 @@ internal data class CAbi(
             val is32Bit = ARCH_32.any { arch == it } || (arch.startsWith("armv") && "apple" !in triple && "aarch64" !in arch)
             val arm = ARM.any { arch.startsWith(it) }
             val apple = "apple" in triple
+            val msvc = "msvc" in triple
             return when {
-                windows -> CAbi("LLP64", LONG_BYTES, INT_BYTES, SHORT_BYTES, plainCharSigned = true, LongDouble.X87)
-                is32Bit -> CAbi("ILP32", INT_BYTES, INT_BYTES, INT_BYTES, plainCharSigned = !arm, if (arm) LongDouble.QUAD else LongDouble.X87)
+                windows -> CAbi("LLP64", LONG_BYTES, INT_BYTES, SHORT_BYTES, plainCharSigned = true, if (msvc || arm) LongDouble.DOUBLE else LongDouble.X87)
+                is32Bit -> CAbi(
+                    name = "ILP32",
+                    pointerBytes = INT_BYTES,
+                    longBytes = INT_BYTES,
+                    wcharBytes = INT_BYTES,
+                    plainCharSigned = !arm || apple,
+                    longDouble = if (arm) LongDouble.DOUBLE else LongDouble.X87,
+                )
                 else -> CAbi(
                     name = "LP64",
                     pointerBytes = LONG_BYTES,

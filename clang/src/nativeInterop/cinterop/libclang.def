@@ -133,6 +133,16 @@ static inline const char *ng_load(const char *path) {
 
 static inline void ng_free(void *p) { free(p); }
 
+/* realloc that never returns NULL: a binding generator cannot continue without the memory. */
+static void *ng_realloc(void *p, size_t size) {
+    void *grown = realloc(p, size);
+    if (grown == NULL) {
+        fputs("natigen: out of memory\n", stderr);
+        abort();
+    }
+    return grown;
+}
+
 /* Parses `source` (an in-memory umbrella file) into *out with the flags natigen needs. */
 static inline enum CXErrorCode ng_parse(CXIndex index, const char *sourcePath, const char *sourceText,
                                         const char *const *args, int nargs, CXTranslationUnit *out) {
@@ -148,7 +158,7 @@ static enum CXChildVisitResult ng_collect_child(CXCursor c, CXCursor parent, CXC
     NgCursorList *list = (NgCursorList *)data;
     if (list->count == list->capacity) {
         list->capacity = list->capacity == 0 ? 16 : list->capacity * 2;
-        list->items = (CXCursor *)realloc(list->items, list->capacity * sizeof(CXCursor));
+        list->items = (CXCursor *)ng_realloc(list->items, list->capacity * sizeof(CXCursor));
     }
     list->items[list->count++] = c;
     return CXChildVisit_Continue;
@@ -172,7 +182,7 @@ static void ng_collect_inclusion(CXFile file, CXSourceLocation *stack, unsigned 
     NgInclusionList *list = (NgInclusionList *)data;
     if (list->count == list->capacity) {
         list->capacity = list->capacity == 0 ? 16 : list->capacity * 2;
-        list->items = (NgInclusion *)realloc(list->items, list->capacity * sizeof(NgInclusion));
+        list->items = (NgInclusion *)ng_realloc(list->items, list->capacity * sizeof(NgInclusion));
     }
     CXFile includer = NULL;
     if (depth > 0) {
@@ -195,16 +205,19 @@ static inline char *ng_cursor_tokens(CXTranslationUnit tu, CXCursor c) {
     CXToken *tokens = NULL;
     unsigned count = 0;
     ng_ptr_tokenize(tu, ng_ptr_getCursorExtent(c), &tokens, &count);
-    size_t length = 1;
-    char *text = (char *)calloc(1, length);
+    /* length counts the characters written so far; appending at text + length keeps this linear. */
+    size_t length = 0;
+    char *text = (char *)ng_realloc(NULL, 1);
+    text[0] = '\0';
     for (unsigned i = 0; i < count; i++) {
         CXString spelling = ng_ptr_getTokenSpelling(tu, tokens[i]);
         const char *s = ng_ptr_getCString(spelling);
-        size_t add = strlen(s) + (i > 0 ? 1 : 0);
-        text = (char *)realloc(text, length + add);
-        if (i > 0) strcat(text, " ");
-        strcat(text, s);
-        length += add;
+        size_t size = strlen(s);
+        text = (char *)ng_realloc(text, length + size + 2);
+        if (i > 0) text[length++] = ' ';
+        memcpy(text + length, s, size);
+        length += size;
+        text[length] = '\0';
         ng_ptr_disposeString(spelling);
     }
     if (tokens != NULL) ng_ptr_disposeTokens(tu, tokens, count);
