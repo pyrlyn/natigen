@@ -2,7 +2,7 @@
 
 The `jvm` backend writes Java source with JVM bindings for a C API, from the same `ApiModel`
 as the `def` backend. It uses the Foreign Function & Memory API (`java.lang.foreign`, final
-since JDK 22).
+since JDK 22; the generated code also uses `SymbolLookup.findOrThrow`, added in JDK 23).
 
 ```sh
 natigen include/mylib -I include --backend jvm -o gen/org/example/Mylib.java \
@@ -18,7 +18,7 @@ natigen include/mylib -I include --backend jvm -o gen/org/example/Mylib.java \
 | Backend purity | Pure text generation | Pure too, but the output is no longer pure Java |
 | Structs | `MemoryLayout` describes the C layout directly | Manual field access through `Get<Type>Field`, or copies in C glue |
 | Callbacks | Upcall stubs (`Linker.upcallStub`) | Needs C trampolines that call back into the JVM |
-| Runtime | JDK 22+, `--enable-native-access` for the restricted FFM methods | Any JDK |
+| Runtime | JDK 23+, `--enable-native-access` for the restricted FFM methods | Any JDK |
 
 FFM fits the backend contract better: the backend emits one self-contained source file, and
 nothing native has to be compiled or shipped. JNI would add generated C glue, which is exactly

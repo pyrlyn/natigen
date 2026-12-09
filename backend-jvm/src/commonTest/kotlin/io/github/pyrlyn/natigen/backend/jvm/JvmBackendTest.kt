@@ -209,6 +209,8 @@ class JvmBackendTest {
                 enums = listOf(
                     enum("color", TypeRef.Integer(IntegerKind.UNSIGNED_INT), "COLOR_RED" to 0, "COLOR_GREEN" to 1),
                     enum("big", TypeRef.Integer(IntegerKind.UNSIGNED_INT), "BIG" to 4_000_000_000L),
+                    enum("small", TypeRef.Integer(IntegerKind.UNSIGNED_CHAR), "SMALL_OK" to 0, "SMALL_FAIL" to 200),
+                    enum("medium", TypeRef.Integer(IntegerKind.UNSIGNED_SHORT), "MEDIUM_TOP" to 60_000),
                 ),
                 macros = listOf(
                     Macro("VERSION_MAJOR", "2", HERE),
@@ -221,6 +223,9 @@ class JvmBackendTest {
         val text = generate(model).content
         assertContains(text, "public static final int COLOR_RED = 0;")
         assertContains(text, "public static final int BIG = (int) 0xee6b2800L;")
+        assertContains(text, "public static final byte SMALL_OK = 0;")
+        assertContains(text, "public static final byte SMALL_FAIL = (byte) 200;")
+        assertContains(text, "public static final short MEDIUM_TOP = (short) 60000;")
         assertContains(text, "public static final int VERSION_MAJOR = 2;")
         assertContains(text, "public static final double PI = 3.14159;")
         assertContains(text, "public static final String GREETING = \"hello\";")
