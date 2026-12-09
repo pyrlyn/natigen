@@ -20,8 +20,8 @@ data class Sysroot(val path: String?, val source: String, val warning: String? =
  * 1. `--sysroot` (or `sysroot` in natigen.toml); it must exist.
  * 2. `-isysroot`/`--sysroot` among the compiler flags.
  * 3. Apple targets (and no target on a macOS host): `SDKROOT`, then
- *    `xcrun --sdk <sdk> --show-sdk-path` for the SDK of the target (`macosx`, `iphoneos`,
- *    `iphonesimulator`, ...). libclang does not find the SDK on its own.
+ *    `xcrun --show-sdk-path` for macOS, `xcrun --sdk <sdk> --show-sdk-path` for the SDK of
+ *    other targets (`iphoneos`, `iphonesimulator`, ...). libclang does not find the SDK on its own.
  * 4. A Linux target that is not the host: the sysroot Kotlin/Native itself uses for that target,
  *    from `~/.konan/dependencies` (or `$KONAN_DATA_DIR/dependencies`), newest first. cinterop
  *    parses against the same headers.
@@ -37,7 +37,7 @@ class SysrootResolver(
     private val listDirectory: (String) -> List<String> = { directory ->
         runCatching { SystemFileSystem.list(Path(directory)).map { it.name } }.getOrDefault(emptyList())
     },
-    private val xcrunSdkPath: (sdk: String) -> String? = { sdk -> runForOutput("xcrun --sdk $sdk --show-sdk-path") },
+    private val xcrunSdkPath: (sdk: String) -> String? = { sdk -> runForOutput(xcrunCommand(sdk)) },
 ) {
     fun resolve(explicit: String?, flags: CompilerFlags, target: String?): Sysroot {
         explicit?.let {
@@ -60,7 +60,7 @@ class SysrootResolver(
         }
         val path = xcrunSdkPath(sdk)
             ?: return Sysroot(null, "host headers", "xcrun found no $sdk SDK; install Xcode or the command line tools (`xcode-select --install`), or pass --sysroot")
-        return Sysroot(path, "xcrun --sdk $sdk")
+        return Sysroot(path, xcrunCommand(sdk).removeSuffix(" --show-sdk-path"))
     }
 
     private fun appleSdk(triple: TargetTriple): String = when (triple.os) {
@@ -96,5 +96,13 @@ class SysrootResolver(
         const val SDKROOT = "SDKROOT"
         const val KONAN_DATA_DIR = "KONAN_DATA_DIR"
         const val MACOS_SDK = "macosx"
+
+        /**
+         * The macOS SDK is asked for without `--sdk`: that is the SDK `xcode-select` and the clang
+         * driver use, while `--sdk macosx` may pick another installed Xcode and then headers taken
+         * from the active SDK no longer look like system headers.
+         */
+        fun xcrunCommand(sdk: String): String =
+            if (sdk == MACOS_SDK) "xcrun --show-sdk-path" else "xcrun --sdk $sdk --show-sdk-path"
     }
 }

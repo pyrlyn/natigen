@@ -50,7 +50,7 @@ class SysrootResolverTest {
 
     @Test
     fun macOsHostUsesTheSdkOfTheTarget() {
-        assertEquals(Sysroot("/Xcode/MacOSX.sdk", "xcrun --sdk macosx"), resolve(macHost, null))
+        assertEquals(Sysroot("/Xcode/MacOSX.sdk", "xcrun"), resolve(macHost, null))
         assertEquals("/Xcode/iPhoneOS.sdk", resolve(macHost, "arm64-apple-ios17.0").path)
         assertEquals("/Xcode/iPhoneSimulator.sdk", resolve(macHost, "arm64-apple-ios17.0-simulator").path)
         assertEquals("/Xcode/MacOSX.sdk", resolve(macHost, null, listOf("--target=x86_64-apple-macos14")).path)

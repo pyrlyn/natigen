@@ -64,4 +64,14 @@ class IncludeLayoutTest {
         val layout = IncludeLayout(emptyList(), system, listOf("/usr/local/include/api.h"), emptyList(), listOf("/usr/local/include"))
         assertEquals(listOf("/usr/local/include"), layout.addedIncludeDirectories)
     }
+
+    @Test
+    fun anSdkThatIsNotSearchedStillHoldsOnlySystemHeaders() {
+        // The input comes from one SDK while the compiler searches another one.
+        val sdk = "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include"
+        val layout = IncludeLayout(emptyList(), listOf("/Xcode/MacOSX.sdk/usr/include"), listOf("$sdk/zlib.h"), emptyList())
+        assertEquals(HeaderRole.INPUT, layout.role("$sdk/zlib.h"))
+        assertEquals(HeaderRole.SYSTEM, layout.role("$sdk/unistd.h"))
+        assertEquals(HeaderRole.SYSTEM, layout.role("$sdk/sys/types.h"))
+    }
 }

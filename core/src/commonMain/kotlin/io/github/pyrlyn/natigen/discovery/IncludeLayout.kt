@@ -10,8 +10,8 @@ import io.github.pyrlyn.natigen.model.HeaderRole
  * for inputs no include directory covers, then system directories.
  *
  * A header is part of the project when it is an input, lies under an input directory, or lies
- * next to an input header in a directory that is neither a system include root nor one of
- * [sharedRoots]. The last rule keeps `curl/easy.h` with `curl/curl.h` but leaves `stdio.h` out
+ * next to an input header in a directory that is neither a system include root, nor any
+ * `usr/include`, nor one of [sharedRoots]. The last rule keeps `curl/easy.h` with `curl/curl.h` but leaves `stdio.h` out
  * when the input is `zlib.h`. [sharedRoots] are package-manager prefixes such as
  * `/opt/homebrew/include`: they hold many unrelated libraries, so a header next to an input
  * there is another library and stays out of `headerFilter`. They do not change the search order.
@@ -37,7 +37,8 @@ class IncludeLayout(
         }
         addedIncludeDirectories = added.distinct()
         searchDirectories = userIncludeDirectories + addedIncludeDirectories + systemDirectories
-        projectDirectories = (inputDirectories + inputs.map(::parentOf).filter { it !in systemDirectories && it !in sharedRoots }).distinct()
+        val shared = systemDirectories + sharedRoots
+        projectDirectories = (inputDirectories + inputs.map(::parentOf).filter { it !in shared && !isIncludeRoot(it) }).distinct()
     }
 
     fun role(path: String): HeaderRole = when {
@@ -52,6 +53,12 @@ class IncludeLayout(
 
     private companion object {
         fun parentOf(path: String): String = path.substringBeforeLast('/', "/").ifEmpty { "/" }
+
+        /**
+         * `usr/include` of any SDK or sysroot, even one the compiler does not search (another
+         * Xcode's SDK, a copied sysroot): it holds the whole C library, never one project.
+         */
+        fun isIncludeRoot(directory: String): Boolean = directory.endsWith("/usr/include") || directory.endsWith("/usr/local/include")
 
         fun isUnder(path: String, directory: String): Boolean = path.startsWith(directory.trimEnd('/') + "/")
     }
