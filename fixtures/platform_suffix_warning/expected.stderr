@@ -1,0 +1,2 @@
+exit: 0
+warning: --platform-linker-opt: cinterop knows no platform 'macos' and will ignore its flags (did you mean 'osx'?)

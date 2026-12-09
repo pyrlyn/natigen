@@ -1,0 +1,3 @@
+api.h
+--platform-linker-opt=macos:-lz
+--platform-linker-opt=linux:-ldl
