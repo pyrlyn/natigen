@@ -13,6 +13,7 @@ rm -rf "$dist"
 version=$(tr -d '[:space:]' < "$root/VERSION")
 NATIGEN_VERSION="$version" sh "$script_dir/package.sh" "$triple" "$binary" "$dist"
 sh "$script_dir/install_test.sh"
+sh "$script_dir/publish_test.sh"
 sh "$script_dir/smoke.sh" "$dist"
 
 case $triple in
