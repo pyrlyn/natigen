@@ -72,7 +72,8 @@ class GoldenTest {
 
     private fun apiDump(arguments: List<String>, case: String): String? {
         val commandLine = NatigenCommand(defaultRegistry(), RecordingConsole()).parseCommandLine(arguments)
-        val invocation = (commandLine as? CommandLine.Run)?.invocation ?: return null
+        val values = (commandLine as? CommandLine.Run)?.values ?: return null
+        val invocation = runCatching { Settings(defaultRegistry()).resolve(values) }.getOrNull() ?: return null
         val model = Generator(defaultRegistry(), RecordingConsole()).parse(invocation).model ?: return null
         return ApiModelPrinter.print(model, case)
     }

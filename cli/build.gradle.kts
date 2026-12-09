@@ -17,6 +17,7 @@ kotlin {
             implementation(project(":backend-jvm"))
             implementation(libs.clikt.core)
             implementation(libs.kotlinx.io.core)
+            implementation(libs.ktoml.core)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

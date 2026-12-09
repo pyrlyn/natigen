@@ -15,3 +15,4 @@
 | org.jetbrains.kotlin.multiplatform | local | https://github.com/JetBrains/kotlin | Kotlin/Native build |
 | com.github.ajalt.clikt:clikt-core | local | https://github.com/ajalt/clikt | Command-line parsing (core module, no terminal dependency) |
 | org.jetbrains.kotlinx:kotlinx-io-core | local | https://github.com/Kotlin/kotlinx-io | File system access on Kotlin/Native |
+| com.akuleshov7:ktoml-core | local | https://github.com/orchestr7/ktoml | Reads `natigen.toml` (tree parser, with line numbers for diagnostics) |

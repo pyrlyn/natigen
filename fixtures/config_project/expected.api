@@ -1,0 +1,8 @@
+language c
+header input acme/acme.h
+header input acme/types.h
+function acme_init(ptr<const typedef acme_options> options) -> typedef acme_status @include/acme/acme.h:4
+struct acme_options { int verbose } size=4 align=4 @include/acme/types.h:4
+enum acme_status : unsigned int { ACME_OK=0, ACME_FAILED=1 } @include/acme/types.h:3
+typedef acme_options = struct acme_options @include/acme/types.h:4
+typedef acme_status = enum acme_status @include/acme/types.h:3
