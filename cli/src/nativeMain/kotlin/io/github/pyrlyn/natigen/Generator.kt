@@ -68,14 +68,16 @@ class Generator(private val registry: BackendRegistry, private val console: Cons
     }
 
     /** Discovers and parses the headers of [invocation]; throws on discovery and environment errors. */
-    fun parse(invocation: Invocation): ParseResult = parseWithHostFlags(invocation).first
+    fun parse(invocation: Invocation): ParseResult = parseWithEnvironment(invocation).result
 
-    private fun parseWithHostFlags(invocation: Invocation): Pair<ParseResult, PkgConfigFlags> {
+    /** A parse plus what the environment contributed to it, for writing and for explaining failures. */
+    private class Parsed(val result: ParseResult, val pkgConfig: PkgConfigFlags, val sysrootWarning: String?)
+
+    private fun parseWithEnvironment(invocation: Invocation): Parsed {
         val discovered = HeaderDiscovery().discover(invocation.inputs, invocation.include, invocation.exclude)
         val locator = LibclangLocator()
         val libclang = locator.load(invocation.libclang, Libclang::tryLoad)
         val sysroot = SysrootResolver().resolve(invocation.sysroot, CompilerFlags(invocation.compilerOptions), invocation.target)
-        sysroot.warning?.let { console.err("natigen: warning: $it\n") }
         val pkgConfig = PkgConfig().query(invocation.pkgConfig)
         warnAboutHostFlagsForOtherTarget(invocation, pkgConfig)
         val result = ClangParser(locator.resourceDirectory(libclang.path)).parse(
@@ -89,7 +91,7 @@ class Generator(private val registry: BackendRegistry, private val console: Cons
                 hostCompilerOptions = pkgConfig.compilerOptions,
             ),
         )
-        return result to pkgConfig
+        return Parsed(result, pkgConfig, sysroot.warning)
     }
 
     /** pkg-config describes this machine; its flags rarely fit headers parsed for another OS. */
@@ -104,8 +106,15 @@ class Generator(private val registry: BackendRegistry, private val console: Cons
 
     private fun generate(invocation: Invocation): ExitCode {
         val backend = checkNotNull(registry[invocation.backend]) { "unknown backend ${invocation.backend}" }
-        val (parsed, pkgConfig) = parseWithHostFlags(invocation)
+        val environment = parseWithEnvironment(invocation)
+        val parsed = environment.result
+        val pkgConfig = environment.pkgConfig
         report(parsed.diagnostics)
+        // A missing sysroot is only worth mentioning when the headers did not parse: the host's
+        // headers usually do, and a warning on every good run would depend on the machine.
+        if (parsed.model == null || parsed.diagnostics.hasErrors()) {
+            environment.sysrootWarning?.let { console.err("note: $it\n") }
+        }
         val model = parsed.model ?: return ExitCode.PARSE_ERROR
         val hostFlags = if (pkgConfig.packages.isEmpty()) {
             HostFlags.NONE
