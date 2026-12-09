@@ -99,7 +99,8 @@ class NatigenCommand(private val registry: BackendRegistry, private val console:
         }
 
     init {
-        versionOption(VERSION)
+        // The release tag is the version users compare. Gradle bakes it in; the text stays stable for the installer.
+        versionOption(NATIGEN_VERSION, message = { "natigen $it" })
         context { echoMessage = { _, message, trailingNewline, err -> print(message, trailingNewline, err) } }
     }
 
@@ -150,7 +151,7 @@ class NatigenCommand(private val registry: BackendRegistry, private val console:
     }
 
     companion object {
-        const val VERSION = "0.1.0"
+        const val VERSION = NATIGEN_VERSION
     }
 }
 

@@ -1,4 +1,4 @@
-# T2.5. Done
+# T3.5. Done
 
 Tests: 70 → 127 on macOS arm64, golden fixtures 22 → 27, e2e generates zlib/sqlite3/libcurl
 bindings from the example configs and reruns with `--check` for repeatability. Docs:

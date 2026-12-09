@@ -1,0 +1,43 @@
+class Natigen < Formula
+  desc "Generate Kotlin/Native cinterop .def files from C headers"
+  homepage "https://github.com/@REPO@"
+  version "@VERSION@"
+
+  # libclang is loaded at run time and is not inside the archive.
+  depends_on "llvm"
+
+  on_macos do
+    # Intel macOS is not a supported target.
+    depends_on arch: :arm64
+    on_arm do
+      url "https://github.com/@REPO@/releases/download/v@VERSION@/natigen-@VERSION@-aarch64-apple-darwin.tar.gz"
+      sha256 "@SHA_AARCH64_APPLE_DARWIN@"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "https://github.com/@REPO@/releases/download/v@VERSION@/natigen-@VERSION@-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "@SHA_X86_64_UNKNOWN_LINUX_GNU@"
+    end
+    on_arm do
+      url "https://github.com/@REPO@/releases/download/v@VERSION@/natigen-@VERSION@-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "@SHA_AARCH64_UNKNOWN_LINUX_GNU@"
+    end
+  end
+
+  def install
+    bin.install "natigen"
+  end
+
+  def caveats
+    <<~EOS
+      natigen does not bundle libclang. This formula depends on llvm, which supplies it.
+      If natigen cannot find the library, set LIBCLANG_PATH to "#{Formula["llvm"].opt_lib}".
+    EOS
+  end
+
+  test do
+    assert_match "natigen #{version}", shell_output("#{bin}/natigen --version")
+  end
+end

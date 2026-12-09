@@ -1,4 +1,4 @@
-# T2.3. Done
+# T3.3. Done
 
 Predictable detection: libclang candidates per host (Homebrew `llvm@N`, Fedora/Arch, versioned
 names, Windows LLVM/MSYS2) in numeric version order with skip-and-continue for detected ones;

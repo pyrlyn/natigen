@@ -1,4 +1,4 @@
-# T2.2. Done
+# T3.2. Done
 
 `natigen.toml`: one binding per file, per-key precedence command line > config > defaults,
 `[def]`/`[jvm]` backend tables, all problems reported at once with `file:line` and a

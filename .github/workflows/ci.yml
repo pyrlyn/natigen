@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        if: github.ref_type == 'tag'
+        run: packaging/verify-tag.sh
       - uses: jdx/mise-action@v5
       - name: Regenerate
         run: ci/generate.sh
@@ -29,6 +32,9 @@ jobs:
       LIBCLANG_PATH: /opt/homebrew/opt/llvm@18/lib
     steps:
       - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        if: github.ref_type == 'tag'
+        run: packaging/verify-tag.sh
       - uses: jdx/mise-action@v5
       - uses: actions/cache@v6
         with:
@@ -43,7 +49,21 @@ jobs:
       - name: Build and test
         run: gradle build macosArm64Test :e2e:macosArm64Test --console=plain
       - name: Build release binary
-        run: gradle :cli:linkReleaseExecutableMacosArm64 --console=plain
+        run: version=$(tr -d '[:space:]' < VERSION) && gradle :cli:linkReleaseExecutableMacosArm64 -Pnatigen.version="$version" --console=plain
+      - name: Package and smoke-test the macOS archive
+        run: packaging/ci-smoke.sh aarch64-apple-darwin cli/build/bin/macosArm64/releaseExecutable/natigen.kexe
+      - name: Attest the release archive
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          path: |-
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/VERSION
+          name: release-aarch64-apple-darwin
       - uses: actions/upload-artifact@v7
         with:
           name: natigen-macos-arm64
@@ -56,6 +76,9 @@ jobs:
       LIBCLANG_PATH: /usr/lib/llvm-18/lib
     steps:
       - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        if: github.ref_type == 'tag'
+        run: packaging/verify-tag.sh
       - uses: jdx/mise-action@v5
       - uses: actions/cache@v6
         with:
@@ -72,7 +95,21 @@ jobs:
       - name: Build and test
         run: gradle build linuxX64Test :e2e:linuxX64Test --console=plain
       - name: Cross-build linuxArm64 binaries
-        run: gradle :cli:linkReleaseExecutableLinuxX64 :cli:linkReleaseExecutableLinuxArm64 :core:linkDebugTestLinuxArm64 :clang:linkDebugTestLinuxArm64 :backend-def:linkDebugTestLinuxArm64 :backend-jvm:linkDebugTestLinuxArm64 :cli:linkDebugTestLinuxArm64 --console=plain
+        run: version=$(tr -d '[:space:]' < VERSION) && gradle :cli:linkReleaseExecutableLinuxX64 :cli:linkReleaseExecutableLinuxArm64 :core:linkDebugTestLinuxArm64 :clang:linkDebugTestLinuxArm64 :backend-def:linkDebugTestLinuxArm64 :backend-jvm:linkDebugTestLinuxArm64 :cli:linkDebugTestLinuxArm64 -Pnatigen.version="$version" --console=plain
+      - name: Package and smoke-test the Linux x64 archive
+        run: packaging/ci-smoke.sh x86_64-unknown-linux-gnu cli/build/bin/linuxX64/releaseExecutable/natigen.kexe
+      - name: Attest the release archive
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          path: |-
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/VERSION
+          name: release-x86_64-unknown-linux-gnu
       - uses: actions/upload-artifact@v7
         with:
           name: natigen-linux-x64
@@ -98,8 +135,13 @@ jobs:
       NATIGEN_FIXTURES: ${{ github.workspace }}/fixtures
     steps:
       - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        if: github.ref_type == 'tag'
+        run: packaging/verify-tag.sh
       - name: Install libclang 18
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-18-dev
+      - name: Install end-to-end libraries
+        run: sudo apt-get install -y --no-install-recommends zlib1g-dev libsqlite3-dev libcurl4-openssl-dev
       - uses: actions/download-artifact@v8
         with:
           name: linux-arm64-binaries
@@ -114,8 +156,17 @@ jobs:
         run: chmod +x backend-jvm/build/bin/linuxArm64/debugTest/test.kexe && backend-jvm/build/bin/linuxArm64/debugTest/test.kexe
       - name: Test cli
         run: chmod +x cli/build/bin/linuxArm64/debugTest/test.kexe && cli/build/bin/linuxArm64/debugTest/test.kexe
-      - name: Smoke-test the release binary
-        run: |-
-          chmod +x cli/build/bin/linuxArm64/releaseExecutable/natigen.kexe
-          cli/build/bin/linuxArm64/releaseExecutable/natigen.kexe fixtures/functions/functions.h -o /tmp/functions.def
-          cat /tmp/functions.def
+      - name: Package and smoke-test the Linux arm64 archive on this machine
+        run: packaging/ci-smoke.sh aarch64-unknown-linux-gnu cli/build/bin/linuxArm64/releaseExecutable/natigen.kexe
+      - name: Attest the release archive
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          path: |-
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/VERSION
+          name: release-aarch64-unknown-linux-gnu

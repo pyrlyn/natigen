@@ -1,4 +1,4 @@
-# T2.4. Done
+# T3.4. Done
 
 `--doctor`, `--check` naming the first changed line, warnings for unknown platform suffixes, a
 hint for missing headers, exit codes one per line in `--help`, and `examples/{zlib,sqlite3,curl}`

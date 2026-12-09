@@ -6,7 +6,7 @@
 | Gradle | mise | Build | https://github.com/gradle/gradle |
 | Kotlin/Native | Gradle (downloaded by the Kotlin plugin) | Compiler and `cinterop` | https://github.com/JetBrains/kotlin |
 | CUE | mise | Source of the CI workflows | https://github.com/cue-lang/cue |
-| LLVM / libclang | Homebrew (`llvm`) or apt (`libclang-dev`); not in the mise registry | `clang-c` headers at build time, libclang at run time | https://github.com/llvm/llvm-project |
+| LLVM / libclang | Homebrew (`llvm` or `llvm@N`) or apt (`libclang-18-dev`); not in the mise registry | `clang-c` headers at build time, libclang at run time. Release archives do not bundle it | https://github.com/llvm/llvm-project |
 
 ## Gradle (Maven Central)
 

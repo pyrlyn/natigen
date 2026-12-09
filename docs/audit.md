@@ -1,4 +1,4 @@
-# Audit: parser, ApiModel and backends (T2)
+# Audit: parser, ApiModel and backends (T3)
 
 Audit of the libclang parser, the `ApiModel` and the `def` and `jvm` backends at commit
 `7c17011`. Each finding names where it was, what it caused and what happened to it. Fixed
@@ -30,7 +30,7 @@ findings have a test that failed before the fix.
 
 ## Unchanged on purpose
 
-- The output of every fixture that existed before T2 is byte-identical after it; the only
+- The output of every fixture that existed before T3 is byte-identical after it; the only
   changed golden file is `jvm_enums/expected.java` (finding 11).
 - No option was renamed or removed. `HEADERS` and `-o` became optional on the command line
   because `natigen.toml` can supply them; without a config, leaving them out is still a usage
