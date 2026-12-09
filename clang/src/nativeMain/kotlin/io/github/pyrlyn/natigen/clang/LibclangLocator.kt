@@ -45,7 +45,7 @@ class LibclangLocator(
 
     /** Every place searched after the explicit settings, in order. */
     fun defaultCandidates(): List<String> {
-        val directories = listOfNotNull(llvmConfigLibDir()) + if (isMacOs) MACOS_DIRECTORIES else linuxDirectories()
+        val directories = listOfNotNull(llvmConfigLibDir()) + if (isMacOs) macosDirectories() else linuxDirectories()
         return directories.flatMap(::candidatesIn).distinct()
     }
 
@@ -64,6 +64,20 @@ class LibclangLocator(
 
     private fun libraryNames(): List<String> = if (isMacOs) listOf("libclang.dylib") else listOf("libclang.so", "libclang.so.1")
 
+    /**
+     * Unversioned Homebrew `llvm` first, then `llvm@N` kegs (newest first). `llvm` is keg-only;
+     * the opt symlink still points at the shared library the release formula depends on.
+     * Versioned kegs cover `brew install llvm@18` when the unversioned formula is absent.
+     */
+    private fun macosDirectories(): List<String> {
+        val versioned = HOMEBREW_OPTS.flatMap { opt ->
+            listDirectory(opt).filter { LLVM_KEG.matches(it) }
+                .sortedByDescending { it.removePrefix("llvm@").toIntOrNull() ?: 0 }
+                .map { "$opt/$it/lib" }
+        }
+        return HOMEBREW_OPTS.map { "$it/llvm/lib" } + versioned + MACOS_TOOLCHAINS
+    }
+
     private fun linuxDirectories(): List<String> {
         val llvmDirectories = listDirectory("/usr/lib").filter { LLVM_DIRECTORY.matches(it) }
             .sortedByDescending { it.removePrefix("llvm-").toIntOrNull() ?: 0 }
@@ -75,9 +89,9 @@ class LibclangLocator(
         const val ENV_VARIABLE = "LIBCLANG_PATH"
         private val VERSIONED_SO = Regex("""libclang-\d+(\.\d+)*\.so(\.\d+)*""")
         private val LLVM_DIRECTORY = Regex("""llvm-\d+""")
-        private val MACOS_DIRECTORIES = listOf(
-            "/opt/homebrew/opt/llvm/lib",
-            "/usr/local/opt/llvm/lib",
+        private val LLVM_KEG = Regex("""llvm@\d+""")
+        private val HOMEBREW_OPTS = listOf("/opt/homebrew/opt", "/usr/local/opt")
+        private val MACOS_TOOLCHAINS = listOf(
             "/Library/Developer/CommandLineTools/usr/lib",
             "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib",
         )

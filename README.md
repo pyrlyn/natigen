@@ -39,10 +39,22 @@ in a directory that is not itself a system include root. So `curl/curl.h` brings
 
 ## Install
 
-Requirements: libclang at run time (Homebrew `llvm`, apt `libclang-dev`, or Xcode's
-`libclang.dylib`).
+The release is a native binary. Installing it does not need a JVM, Gradle, or a C compiler.
+libclang is still required at run time and is not inside the archive: Homebrew `llvm` (or
+`llvm@N`), apt `libclang-18-dev`, or Xcode's `libclang.dylib`. The full platform matrix,
+Homebrew formula, mise, upgrade, and uninstall steps are in [docs/install.md](docs/install.md).
 
-Build from source with [mise](https://mise.jdx.dev):
+```sh
+curl -fsSL https://github.com/pyrlyn/natigen/releases/latest/download/install.sh | sh
+```
+
+The script installs into `~/.local/bin` without sudo. It checks `SHA256SUMS` before replacing
+an existing binary and exits if libclang cannot be loaded.
+
+### Build from source
+
+[mise](https://mise.jdx.dev) installs the JDK and Gradle used to compile natigen. The resulting
+binary is the same kind of executable the release ships.
 
 ```sh
 mise install
@@ -84,8 +96,9 @@ Run `natigen --help` for the full list. Directories are scanned recursively for 
 `*.hpp`, `*.hxx` unless `--include` says otherwise.
 
 libclang is looked up in this order: `--libclang`, `LIBCLANG_PATH`, `llvm-config --libdir`,
-then Homebrew (`/opt/homebrew/opt/llvm/lib`), apt (`/usr/lib/llvm-*/lib`, newest first), and
-Xcode. An explicit `--libclang` or `LIBCLANG_PATH` that does not hold a libclang is an error.
+then Homebrew (`/opt/homebrew/opt/llvm/lib`, then `llvm@N` kegs, newest first), apt
+(`/usr/lib/llvm-*/lib`, newest first), and Xcode. An explicit `--libclang` or `LIBCLANG_PATH`
+that does not hold a libclang is an error.
 
 Use `--check` in CI to make sure committed `.def` files are regenerated:
 

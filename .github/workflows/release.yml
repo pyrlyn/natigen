@@ -1,0 +1,202 @@
+# Generated from ci/workflows.cue by ci/generate.sh. Do not edit.
+name: Release
+"on":
+  push:
+    tags:
+      - v*
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    name: Publish the GitHub release
+    needs:
+      - workflows
+      - macos
+      - linux-x64
+      - linux-arm64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        run: packaging/verify-tag.sh
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-aarch64-apple-darwin
+          path: dist/parts/aarch64-apple-darwin
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-x86_64-unknown-linux-gnu
+          path: dist/parts/x86_64-unknown-linux-gnu
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-aarch64-unknown-linux-gnu
+          path: dist/parts/aarch64-unknown-linux-gnu
+      - name: Publish only after checksums and attestations verify
+        env:
+          NATIGEN_PUBLISH: "1"
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/publish.sh
+  workflows:
+    name: Generated workflows are up to date
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        if: github.ref_type == 'tag'
+        run: packaging/verify-tag.sh
+      - uses: jdx/mise-action@v5
+      - name: Regenerate
+        run: ci/generate.sh
+      - name: Check for drift
+        run: git diff --exit-code .github/workflows
+  macos:
+    name: macOS arm64
+    runs-on: macos-15
+    env:
+      LLVM_INCLUDE_DIR: /opt/homebrew/opt/llvm@18/include
+      LIBCLANG_PATH: /opt/homebrew/opt/llvm@18/lib
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        if: github.ref_type == 'tag'
+        run: packaging/verify-tag.sh
+      - uses: jdx/mise-action@v5
+      - uses: actions/cache@v6
+        with:
+          path: |-
+            ~/.konan
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-${{ runner.arch }}-gradle-${{ hashFiles('gradle/libs.versions.toml', 'mise.toml', '**/*.gradle.kts') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-gradle-
+      - name: Install LLVM 18
+        run: brew install llvm@18
+      - name: Build and test
+        run: gradle build macosArm64Test :e2e:macosArm64Test --console=plain
+      - name: Build release binary
+        run: version=$(tr -d '[:space:]' < VERSION) && gradle :cli:linkReleaseExecutableMacosArm64 -Pnatigen.version="$version" --console=plain
+      - name: Package and smoke-test the macOS archive
+        run: packaging/ci-smoke.sh aarch64-apple-darwin cli/build/bin/macosArm64/releaseExecutable/natigen.kexe
+      - name: Attest the release archive
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-aarch64-apple-darwin
+          path: |-
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/VERSION
+      - uses: actions/upload-artifact@v7
+        with:
+          name: natigen-macos-arm64
+          path: cli/build/bin/macosArm64/releaseExecutable/natigen.kexe
+  linux-x64:
+    name: Linux x64 (and linuxArm64 cross-build)
+    runs-on: ubuntu-24.04
+    env:
+      LLVM_INCLUDE_DIR: /usr/lib/llvm-18/include
+      LIBCLANG_PATH: /usr/lib/llvm-18/lib
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        if: github.ref_type == 'tag'
+        run: packaging/verify-tag.sh
+      - uses: jdx/mise-action@v5
+      - uses: actions/cache@v6
+        with:
+          path: |-
+            ~/.konan
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-${{ runner.arch }}-gradle-${{ hashFiles('gradle/libs.versions.toml', 'mise.toml', '**/*.gradle.kts') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-gradle-
+      - name: Install libclang 18
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-18-dev
+      - name: Install end-to-end libraries
+        run: sudo apt-get install -y --no-install-recommends zlib1g-dev libsqlite3-dev libcurl4-openssl-dev
+      - name: Build and test
+        run: gradle build linuxX64Test :e2e:linuxX64Test --console=plain
+      - name: Cross-build linuxArm64 binaries
+        run: version=$(tr -d '[:space:]' < VERSION) && gradle :cli:linkReleaseExecutableLinuxX64 :cli:linkReleaseExecutableLinuxArm64 :core:linkDebugTestLinuxArm64 :clang:linkDebugTestLinuxArm64 :backend-def:linkDebugTestLinuxArm64 :backend-jvm:linkDebugTestLinuxArm64 :cli:linkDebugTestLinuxArm64 -Pnatigen.version="$version" --console=plain
+      - name: Package and smoke-test the Linux x64 archive
+        run: packaging/ci-smoke.sh x86_64-unknown-linux-gnu cli/build/bin/linuxX64/releaseExecutable/natigen.kexe
+      - name: Attest the release archive
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-x86_64-unknown-linux-gnu
+          path: |-
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/VERSION
+      - uses: actions/upload-artifact@v7
+        with:
+          name: natigen-linux-x64
+          path: cli/build/bin/linuxX64/releaseExecutable/natigen.kexe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-arm64-binaries
+          path: |-
+            cli/build/bin/linuxArm64/releaseExecutable/natigen.kexe
+            core/build/bin/linuxArm64/debugTest/test.kexe
+            clang/build/bin/linuxArm64/debugTest/test.kexe
+            backend-def/build/bin/linuxArm64/debugTest/test.kexe
+            backend-jvm/build/bin/linuxArm64/debugTest/test.kexe
+            cli/build/bin/linuxArm64/debugTest/test.kexe
+  linux-arm64:
+    name: Linux arm64 (runs the cross-built binaries)
+    runs-on: ubuntu-24.04-arm
+    needs:
+      - linux-x64
+    env:
+      LLVM_INCLUDE_DIR: /usr/lib/llvm-18/include
+      LIBCLANG_PATH: /usr/lib/llvm-18/lib
+      NATIGEN_FIXTURES: ${{ github.workspace }}/fixtures
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refuse a release build that is not the tagged commit
+        if: github.ref_type == 'tag'
+        run: packaging/verify-tag.sh
+      - name: Install libclang 18
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-18-dev
+      - name: Install end-to-end libraries
+        run: sudo apt-get install -y --no-install-recommends zlib1g-dev libsqlite3-dev libcurl4-openssl-dev
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-arm64-binaries
+          path: .
+      - name: Test core
+        run: chmod +x core/build/bin/linuxArm64/debugTest/test.kexe && core/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Test clang
+        run: chmod +x clang/build/bin/linuxArm64/debugTest/test.kexe && clang/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Test backend-def
+        run: chmod +x backend-def/build/bin/linuxArm64/debugTest/test.kexe && backend-def/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Test backend-jvm
+        run: chmod +x backend-jvm/build/bin/linuxArm64/debugTest/test.kexe && backend-jvm/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Test cli
+        run: chmod +x cli/build/bin/linuxArm64/debugTest/test.kexe && cli/build/bin/linuxArm64/debugTest/test.kexe
+      - name: Package and smoke-test the Linux arm64 archive on this machine
+        run: packaging/ci-smoke.sh aarch64-unknown-linux-gnu cli/build/bin/linuxArm64/releaseExecutable/natigen.kexe
+      - name: Attest the release archive
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-aarch64-unknown-linux-gnu
+          path: |-
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/VERSION
