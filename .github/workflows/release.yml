@@ -39,6 +39,7 @@ jobs:
       - name: Publish only after checksums and attestations verify
         env:
           NATIGEN_PUBLISH: "1"
+          GH_TOKEN: ${{ github.token }}
         run: packaging/publish.sh
   workflows:
     name: Generated workflows are up to date

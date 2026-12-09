@@ -22,6 +22,11 @@ fi
 
 command -v gh >/dev/null 2>&1 || die "gh is required to publish"
 command -v python3 >/dev/null 2>&1 || die "python3 is required to read the release API"
+# gh refuses to call the API in Actions unless GH_TOKEN is set, even when GITHUB_TOKEN is present.
+if [ -z "${GH_TOKEN:-}" ] && [ -n "${GITHUB_TOKEN:-}" ]; then
+    GH_TOKEN=$GITHUB_TOKEN
+    export GH_TOKEN
+fi
 
 verify_attestation() {
     _asset=$1

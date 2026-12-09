@@ -199,7 +199,11 @@ _publishSteps: list.Concat([
 	}],
 	[{
 		name: "Publish only after checksums and attestations verify"
-		env: NATIGEN_PUBLISH: "1"
+		env: {
+			NATIGEN_PUBLISH: "1"
+			// gh reads GH_TOKEN only. Actions injects the same credential as GITHUB_TOKEN.
+			GH_TOKEN: "${{ github.token }}"
+		}
 		run: "packaging/publish.sh"
 	}],
 ])
