@@ -1,0 +1,3 @@
+language c
+header input api.h
+function api() -> int @api.h:1

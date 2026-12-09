@@ -5,6 +5,7 @@ import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -44,5 +45,71 @@ class GeneratorTest {
         val console = RecordingConsole()
         assertEquals(ExitCode.LIBCLANG_NOT_FOUND, run("--libclang", "$root/nowhere/libclang.so", console = console))
         assertTrue("--libclang" in console.err, console.err)
+    }
+
+    @Test
+    fun checkNamesTheFirstChangedLine() {
+        writeText(header, "int api(void);\n")
+        assertEquals(ExitCode.OK, run())
+        val console = RecordingConsole()
+        assertEquals(ExitCode.OUT_OF_DATE, run("--check", "--linker-opt=-lapi", console = console))
+        assertContains(console.err, "natigen writes 'linkerOpts = -lapi'")
+        val missing = RecordingConsole()
+        assertEquals(ExitCode.OUT_OF_DATE, runNatigen(listOf(header, "-o", "$root/none.def", "--check"), missing))
+        assertContains(missing.err, "out of date: $root/none.def (missing)")
+    }
+
+    @Test
+    fun generationIsRepeatable() {
+        writeText(header, "struct point { int x, y; };\nenum mode { MODE_A, MODE_B };\nint api(struct point *p, enum mode m);\n")
+        assertEquals(ExitCode.OK, run())
+        val first = readTextOrNull(output)
+        assertEquals(ExitCode.OK, run())
+        assertEquals(first, readTextOrNull(output))
+        assertEquals(ExitCode.OK, run("--check"))
+    }
+
+    @Test
+    fun configFileSuppliesSettingsAndTheCommandLineWins() {
+        writeText(header, "int api(void);\n")
+        val config = "$root/natigen.toml"
+        writeText(config, "inputs = [\"api.h\"]\noutput = \"out/from-config.def\"\n\n[def]\npackage = \"org.config\"\nlinker-opt = [\"-lconfig\"]\n")
+        assertEquals(ExitCode.OK, runNatigen(listOf("--config", config), RecordingConsole()))
+        val fromConfig = readTextOrNull("$root/out/from-config.def").orEmpty()
+        assertContains(fromConfig, "package = org.config")
+        assertContains(fromConfig, "linkerOpts = -lconfig")
+        assertEquals(ExitCode.OK, runNatigen(listOf("--config", config, "-o", output, "--linker-opt=-lcli"), RecordingConsole()))
+        val overridden = readTextOrNull(output).orEmpty()
+        assertContains(overridden, "package = org.config")
+        assertContains(overridden, "linkerOpts = -lcli")
+        assertTrue("-lconfig" !in overridden, overridden)
+    }
+
+    @Test
+    fun doctorReportsTheEnvironment() {
+        writeText(header, "int api(void);\n")
+        val console = RecordingConsole()
+        assertEquals(ExitCode.OK, run("--doctor", console = console))
+        assertContains(console.out, "libclang: ")
+        assertContains(console.out, "result: ok")
+        val broken = RecordingConsole()
+        assertEquals(ExitCode.LIBCLANG_NOT_FOUND, run("--doctor", "--libclang", "$root/nowhere/libclang.so", console = broken))
+        assertContains(broken.out, "result: problems found (exit 5")
+    }
+
+    @Test
+    fun missingSysrootIsAnEnvironmentError() {
+        writeText(header, "int api(void);\n")
+        val console = RecordingConsole()
+        assertEquals(ExitCode.ENVIRONMENT, run("--sysroot", "$root/no-sysroot", console = console))
+        assertContains(console.err, "--sysroot")
+    }
+
+    @Test
+    fun unsafePkgConfigNameIsRejectedBeforeTheShell() {
+        writeText(header, "int api(void);\n")
+        val console = RecordingConsole()
+        assertEquals(ExitCode.ENVIRONMENT, run("--pkg-config", "zlib; touch $root/pwned", console = console))
+        assertEquals(false, SystemFileSystem.exists(Path("$root/pwned")))
     }
 }

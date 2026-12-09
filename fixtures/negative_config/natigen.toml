@@ -1,0 +1,9 @@
+inputs = ["api.h"]
+include-dirs = ["include"]
+target = 64
+
+[def]
+linker-opts = ["-lz"]
+
+[kotlin]
+package = "x"

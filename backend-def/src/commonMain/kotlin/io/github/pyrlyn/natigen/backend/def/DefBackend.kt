@@ -11,6 +11,7 @@ import io.github.pyrlyn.natigen.model.HeaderRole
 import io.github.pyrlyn.natigen.model.NamedKind
 import io.github.pyrlyn.natigen.model.Severity
 import io.github.pyrlyn.natigen.model.TypeRef
+import io.github.pyrlyn.natigen.text.Suggestions
 
 /** Writes a `.def` file for Kotlin/Native cinterop. cinterop binds C only, so C++ constructs are errors. */
 class DefBackend : Backend {
@@ -38,6 +39,10 @@ class DefBackend : Backend {
             config.all(option).filter { platformFlag(it) == null }.forEach {
                 add(Diagnostic(Severity.ERROR, "--$option expects PLATFORM:FLAG (e.g. osx:-lfoo), got '$it'"))
             }
+            config.all(option).mapNotNull(::platformFlag).map { it.first }.distinct().filter { it !in PLATFORMS }.forEach { platform ->
+                val hint = PLATFORM_ALIASES[platform]?.let { " (did you mean '$it'?)" } ?: Suggestions.hint(platform, PLATFORMS)
+                add(Diagnostic(Severity.WARNING, "--$option: cinterop knows no platform '$platform' and will ignore its flags$hint"))
+            }
         }
         for (function in unbindable(model)) {
             add(Diagnostic(Severity.WARNING, "function '${function.name}' uses a type cinterop cannot bind; added to excludedFunctions", function.location))
@@ -53,9 +58,9 @@ class DefBackend : Backend {
             headerFilter = projectHeaders.map { it.includeName }.distinct().sorted(),
             packageName = packageName(model, config),
             compilerOptions = model.compilerOptions,
-            platformCompilerOptions = platformFlags(config.all(PLATFORM_COMPILER_OPT)),
+            platformCompilerOptions = withHost(platformFlags(config.all(PLATFORM_COMPILER_OPT)), config.hostFlags.platform, config.hostFlags.compilerOptions),
             linkerOptions = config.all(LINKER_OPT),
-            platformLinkerOptions = platformFlags(config.all(PLATFORM_LINKER_OPT)),
+            platformLinkerOptions = withHost(platformFlags(config.all(PLATFORM_LINKER_OPT)), config.hostFlags.platform, config.hostFlags.linkerOptions),
             staticLibraries = config.all(STATIC_LIBRARY).distinct().sorted(),
             libraryPaths = config.all(LIBRARY_PATH).distinct(),
             excludedFunctions = (config.all(EXCLUDE_FUNCTION) + unbindable(model).map { it.name }).distinct().sorted(),
@@ -66,7 +71,13 @@ class DefBackend : Backend {
     }
 
     private fun packageName(model: ApiModel, config: BackendConfig): String =
-        config.single(PACKAGE) ?: defaultPackage(config.output.substringAfterLast('/').substringBefore('.').ifEmpty { model.language.id })
+        config.single(PACKAGE) ?: defaultPackage(config.outputFileName.substringBefore('.').ifEmpty { model.language.id })
+
+    /** Host-only flags (pkg-config) go after the user's flags for the same platform. */
+    private fun withHost(flags: Map<String, List<String>>, platform: String, host: List<String>): Map<String, List<String>> {
+        if (host.isEmpty()) return flags
+        return flags + (platform to (flags[platform].orEmpty() + host).distinct())
+    }
 
     /** Functions with a parameter or result type that cinterop rejects, seen through typedef chains. */
     private fun unbindable(model: ApiModel): List<FunctionDecl> = model.functions.filter { function ->
@@ -103,6 +114,17 @@ class DefBackend : Backend {
 
         private val PACKAGE_NAME = Regex("""[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*""")
         private val PLATFORM = Regex("""[a-z][a-z0-9_]*""")
+
+        /** Platform suffixes cinterop reads: target families, then Kotlin/Native target names. */
+        val PLATFORMS = listOf(
+            "osx", "ios", "tvos", "watchos", "linux", "mingw", "android",
+            "macos_x64", "macos_arm64", "ios_arm64", "ios_x64", "ios_simulator_arm64",
+            "tvos_arm64", "tvos_x64", "tvos_simulator_arm64",
+            "watchos_arm32", "watchos_arm64", "watchos_x64", "watchos_simulator_arm64", "watchos_device_arm64",
+            "linux_x64", "linux_arm64", "linux_arm32_hfp", "mingw_x64",
+            "android_x86", "android_x64", "android_arm32", "android_arm64",
+        )
+        private val PLATFORM_ALIASES = mapOf("macos" to "osx", "darwin" to "osx", "windows" to "mingw", "win32" to "mingw", "win" to "mingw")
 
         /** `libfoo-2.0` -> `libfoo_2_0`; a leading digit gets an underscore. */
         internal fun defaultPackage(stem: String): String {

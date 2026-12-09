@@ -47,4 +47,31 @@ class IncludeLayoutTest {
         assertEquals("curl/curl.h", layout.includeName("/usr/include/x86_64-linux-gnu/curl/curl.h"))
         assertEquals(HeaderRole.PROJECT, layout.role("/usr/include/x86_64-linux-gnu/curl/easy.h"))
     }
+
+    @Test
+    fun siblingsInASharedPrefixBelongToOtherLibraries() {
+        val shared = listOf("/opt/homebrew/include")
+        val layout = IncludeLayout(listOf("/opt/homebrew/include"), system, listOf("/opt/homebrew/include/png.h"), emptyList(), shared)
+        assertEquals(HeaderRole.INPUT, layout.role("/opt/homebrew/include/png.h"))
+        assertEquals(HeaderRole.SYSTEM, layout.role("/opt/homebrew/include/zlib.h"), "another library in the same prefix")
+        assertEquals("zlib.h", layout.includeName("/opt/homebrew/include/zlib.h"))
+        val nested = IncludeLayout(emptyList(), system, listOf("/opt/homebrew/include/curl/curl.h"), emptyList(), shared)
+        assertEquals(HeaderRole.PROJECT, nested.role("/opt/homebrew/include/curl/easy.h"), "a library's own directory inside the prefix")
+    }
+
+    @Test
+    fun aSharedPrefixDoesNotChangeTheSearchOrder() {
+        val layout = IncludeLayout(emptyList(), system, listOf("/usr/local/include/api.h"), emptyList(), listOf("/usr/local/include"))
+        assertEquals(listOf("/usr/local/include"), layout.addedIncludeDirectories)
+    }
+
+    @Test
+    fun anSdkThatIsNotSearchedStillHoldsOnlySystemHeaders() {
+        // The input comes from one SDK while the compiler searches another one.
+        val sdk = "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include"
+        val layout = IncludeLayout(emptyList(), listOf("/Xcode/MacOSX.sdk/usr/include"), listOf("$sdk/zlib.h"), emptyList())
+        assertEquals(HeaderRole.INPUT, layout.role("$sdk/zlib.h"))
+        assertEquals(HeaderRole.SYSTEM, layout.role("$sdk/unistd.h"))
+        assertEquals(HeaderRole.SYSTEM, layout.role("$sdk/sys/types.h"))
+    }
 }

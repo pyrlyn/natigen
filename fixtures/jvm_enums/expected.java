@@ -37,7 +37,7 @@ public final class JvmEnums {
     public static final int PERMISSION_EXECUTE = 4;
     public static final int PERMISSION_ALL = 7;
     public static final byte SMALL_OK = 0;
-    public static final byte SMALL_FAIL = 200;
+    public static final byte SMALL_FAIL = (byte) 200;
 
     private static final class clamp_level_HANDLE {
         static final MethodHandle HANDLE = downcall("clamp_level", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));

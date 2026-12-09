@@ -1,0 +1,12 @@
+language c
+header input macros.h
+function macro_user() -> int @macros.h:8
+macro BELL_STRING = "ring\a" @macros.h:2
+macro CLOSES_COMMENT = "*/" @macros.h:9
+macro HEX_CHAR = '\x41' @macros.h:5
+macro HEX_STRING = "\x41\x42" @macros.h:1
+macro HIGH_BYTES = "\xff\xfe" @macros.h:7
+macro MULTI_CHAR = 'ab' @macros.h:6
+macro QUESTION = "what\?" @macros.h:3
+macro TAB_CHAR = '\t' @macros.h:4
+macro UNICODE_STRING = "caf\u00e9" @macros.h:10

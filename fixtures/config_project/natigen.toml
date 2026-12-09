@@ -1,0 +1,13 @@
+# The whole binding is described here; the test adds only -o.
+inputs = ["include/acme"]
+include-dir = ["include"]
+define = ["ACME_STATIC=1"]
+exclude = ["**/internal_*.h"]
+
+[def]
+package = "org.acme"
+linker-opt = ["-lacme"]
+platform-linker-opt = ["linux:-ldl"]
+
+[jvm]
+library = ["acme"]

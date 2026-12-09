@@ -2,7 +2,7 @@ package io.github.pyrlyn.natigen.backend.jvm
 
 import io.github.pyrlyn.natigen.model.RecordKind
 
-/** Renders [Bindings] as one Java source file using the Foreign Function & Memory API (JDK 22+). */
+/** Renders [Bindings] as one Java source file using the Foreign Function & Memory API (JDK 23+, for `SymbolLookup.findOrThrow`). */
 internal class JavaWriter(private val bindings: Bindings) {
     private val code = JavaCode()
     private val names = bindings.recordNames
@@ -87,7 +87,7 @@ internal class JavaWriter(private val bindings: Bindings) {
         if (bindings.constants.isEmpty()) return
         code.blank()
         for (constant in bindings.constants) {
-            constant.comment?.let { code.line("/** $it */") }
+            constant.comment?.let { code.line("/** ${commentText(it)} */") }
             code.line("public static final ${constant.javaType} ${constant.name} = ${constant.literal};")
         }
     }
@@ -187,6 +187,12 @@ internal class JavaWriter(private val bindings: Bindings) {
             downcallInvoke(callback, returnsInMemory)
         }
     }
+
+    /**
+     * Header text inside a Java comment: a star followed by a slash would end the comment, and
+     * javac decodes backslash-u escapes even in comments, so a malformed one would not compile.
+     */
+    private fun commentText(text: String): String = text.replace("*/", "*&#47;").replace("\\u", "\\\\u")
 
     private fun signatureComment(callback: Callback): String =
         callback.parameters.joinToString(", ", prefix = "(", postfix = ")") { typeComment(it) } + " -> " + typeComment(callback.result)

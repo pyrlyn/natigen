@@ -12,7 +12,10 @@ class CommandLineTest {
     private fun parse(vararg argv: String, console: Console = RecordingConsole()): CommandLine =
         NatigenCommand(defaultRegistry(), console).parseCommandLine(argv.toList())
 
-    private fun invocation(vararg argv: String): Invocation = assertIs<CommandLine.Run>(parse(*argv)).invocation
+    private fun invocation(vararg argv: String): Invocation =
+        Settings(defaultRegistry()) { null }.resolve(assertIs<CommandLine.Run>(parse(*argv)).values)
+
+    private fun run(vararg argv: String): ExitCode = runNatigen(argv.toList() + "--no-config", RecordingConsole())
 
     @Test
     fun mapsFlagsInOrderAndDefaultsTheBackend() {
@@ -45,8 +48,8 @@ class CommandLineTest {
 
     @Test
     fun usageErrorsExitWithUsageCode() {
-        assertEquals(CommandLine.Stop(ExitCode.USAGE), parse("a.h"))
-        assertEquals(CommandLine.Stop(ExitCode.USAGE), parse("-o", "a.def"))
+        assertEquals(ExitCode.USAGE, run("a.h"), "no output")
+        assertEquals(ExitCode.USAGE, run("-o", "a.def"), "no inputs")
         assertEquals(CommandLine.Stop(ExitCode.USAGE), parse("a.h", "-o", "a.def", "--backend", "kotlin"))
         assertEquals(CommandLine.Stop(ExitCode.USAGE), parse("a.h", "-o", "a.def", "--no-such-flag"))
     }
@@ -57,7 +60,9 @@ class CommandLineTest {
         assertEquals(CommandLine.Stop(ExitCode.OK), parse("--help", console = console))
         assertTrue("--linker-opt" in console.out, console.out)
         assertTrue("--class-name" in console.out, console.out)
-        ExitCode.entries.forEach { assertTrue(it.meaning in console.out, "missing exit code ${it.code}") }
+        ExitCode.entries.forEach { assertTrue("\n  ${it.code}  ${it.meaning}\n" in console.out, "exit code ${it.code} on its own line") }
+        assertTrue('\u0085' !in console.out, "no raw line-break characters")
+        assertTrue("repeatable; repeatable" !in console.out, console.out)
     }
 
     @Test

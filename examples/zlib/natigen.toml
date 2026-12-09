@@ -1,0 +1,15 @@
+# zlib bindings. The header path differs per machine, so it is given on the command line:
+#   natigen --config examples/zlib/natigen.toml "$(xcrun --show-sdk-path)/usr/include/zlib.h" -o build/zlib.def
+#   natigen --config examples/zlib/natigen.toml /usr/include/zlib.h -o build/zlib.def
+# A library installed with pkg-config metadata can use: pkg-config = ["zlib"]
+
+[def]
+package = "zlib"
+linker-opt = ["-lz"]
+# Debian and Ubuntu keep some headers and libraries in multiarch directories.
+platform-compiler-opt = ["linux:-I/usr/include/x86_64-linux-gnu", "linux:-I/usr/include"]
+platform-linker-opt = [
+    "linux:-L/usr/lib/x86_64-linux-gnu",
+    # Host libraries may reference glibc symbols newer than the Kotlin/Native sysroot.
+    "linux:--allow-shlib-undefined",
+]

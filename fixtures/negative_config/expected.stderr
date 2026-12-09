@@ -1,0 +1,5 @@
+exit: 2
+$CASE/natigen.toml:2: error: unknown key 'include-dirs' (did you mean 'include-dir'?)
+$CASE/natigen.toml:3: error: 'target' expects a string
+$CASE/natigen.toml:6: error: unknown key 'linker-opts' in [def] (did you mean 'linker-opt'?)
+$CASE/natigen.toml:8: error: unknown table [kotlin]; tables are named after a backend: def, jvm

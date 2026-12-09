@@ -34,8 +34,9 @@ Output is deterministic: fixed key order, sorted set-like lists. Order-sensitive
 (`headers`, flags, library paths) keep the order you gave.
 
 A "library header" is an input, a header under an input directory, or a header next to an input
-in a directory that is not itself a system include root. So `curl/curl.h` brings in
-`curl/easy.h`, but `zlib.h` does not bring in `stdio.h`.
+in a directory that is not a system include root, any `usr/include`, or a shared prefix such as
+`/opt/homebrew/include`. So `curl/curl.h` brings in `curl/easy.h`, but `zlib.h` does not bring
+in `stdio.h`, and `png.h` from Homebrew does not bring in Homebrew's `zlib.h`.
 
 ## Install
 
@@ -71,6 +72,8 @@ Targets: `macosArm64`, `linuxX64`, `linuxArm64` (all cross-compile from macOS; `
 
 ```text
 natigen <headers-or-dirs...> -o <out.def> [options]
+natigen --config natigen.toml [options]
+natigen --doctor [options]
 
   --backend=<id>                 output backend (default: def)
   --package=<pkg>                Kotlin package (default: output file name)
@@ -86,21 +89,66 @@ natigen <headers-or-dirs...> -o <out.def> [options]
   --class-name=<name>            jvm: name of the generated Java class
   --library=<name>               jvm: native library to load for symbols
   --target=<triple>              parse for this clang target (default: host)
+  --sysroot=<dir>                system headers to parse against (default: chosen for the target)
+  --pkg-config=<name>            use an installed library's pkg-config flags; repeatable
   --language=c|c++               default: C++ only for .hpp/.hh/.hxx inputs
   --include=<glob> --exclude=<glob>   filter headers found in input directories
   --libclang=<path>              libclang file or directory
   --check                        do not write; exit 1 if the output is missing or stale
+  --doctor                       show libclang, sysroot, config and pkg-config as natigen sees them
+  --config=<file> / --no-config  natigen.toml to read (default: ./natigen.toml if it exists)
+  --version
 ```
 
 Run `natigen --help` for the full list. Directories are scanned recursively for `*.h`, `*.hh`,
 `*.hpp`, `*.hxx` unless `--include` says otherwise.
 
-libclang is looked up in this order: `--libclang`, `LIBCLANG_PATH`, `llvm-config --libdir`,
-then Homebrew (`/opt/homebrew/opt/llvm/lib`, then `llvm@N` kegs, newest first), apt
-(`/usr/lib/llvm-*/lib`, newest first), and Xcode. An explicit `--libclang` or `LIBCLANG_PATH`
-that does not hold a libclang is an error.
+### natigen.toml
 
-Use `--check` in CI to make sure committed `.def` files are regenerated:
+A binding can live in a `natigen.toml` next to the headers, so the command line shrinks to
+`natigen`. Settings come from the command line first, then the file, then defaults; unknown
+keys and wrong types are errors with `file:line` and a suggestion. See
+[`docs/config.md`](docs/config.md) and the configs for zlib, sqlite3 and libcurl in
+[`examples/`](examples).
+
+```toml
+inputs = ["include/acme"]
+include-dir = ["include"]
+
+[def]
+package = "org.acme"
+linker-opt = ["-lacme"]
+```
+
+### What natigen finds on its own
+
+| What | Order |
+| --- | --- |
+| libclang | `--libclang`, `LIBCLANG_PATH`, `llvm-config --libdir`, then Homebrew `llvm` and `llvm@N`, Xcode and the Command Line Tools on macOS; `llvm-N`, Fedora `llvmN` and system dirs on Linux; LLVM and MSYS2 on Windows. Newest version first |
+| Sysroot | `--sysroot`, `-isysroot` in the flags, `SDKROOT` or `xcrun` for Apple targets, the Kotlin/Native sysroot for other Linux targets, else the host |
+| Library flags | Only with `--pkg-config NAME`; written as `compilerOpts.<host>` / `linkerOpts.<host>` |
+
+An explicit `--libclang`, `LIBCLANG_PATH` or `--sysroot` that does not work is an error. A
+detected libclang that does not load is skipped and the next one tried. `natigen --doctor`
+prints every choice and why, with a fix for whatever failed:
+
+```text
+natigen 0.1.0
+host: macos aarch64
+config: none (pass --config FILE or create natigen.toml)
+backend: def (available: def, jvm)
+target: host
+libclang: /opt/homebrew/opt/llvm/lib/libclang.dylib (Homebrew llvm)
+  version: Homebrew clang version 23.1.5
+  resource directory: /opt/homebrew/opt/llvm/lib/clang/23
+sysroot: /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk (xcrun)
+pkg-config: not requested
+inputs: none given
+result: ok
+```
+
+Use `--check` in CI to make sure committed `.def` files are regenerated. It names the first line
+that differs:
 
 ```sh
 natigen include/mylib -I include -o src/nativeInterop/cinterop/mylib.def --check
@@ -112,11 +160,12 @@ natigen include/mylib -I include -o src/nativeInterop/cinterop/mylib.def --check
 | --- | --- |
 | 0 | success |
 | 1 | `--check` found a missing or out-of-date output file |
-| 2 | invalid command line |
+| 2 | invalid command line or `natigen.toml` |
 | 3 | the headers use constructs the backend cannot express (e.g. C++ classes) |
 | 4 | clang could not parse the headers |
 | 5 | libclang could not be found or loaded |
 | 6 | an input could not be read or an output could not be written |
+| 7 | the sysroot or a pkg-config package that was asked for is not available |
 
 Diagnostics are printed to stderr as `file:line:column: error: message`.
 
@@ -124,7 +173,7 @@ Diagnostics are printed to stderr as `file:line:column: error: message`.
 
 ```sh
 gradle macosArm64Test           # or linuxX64Test: unit and golden tests
-gradle :e2e:macosArm64Test      # zlib, sqlite3, libcurl: natigen -> cinterop -> calls from Kotlin
+gradle :e2e:macosArm64Test      # zlib, sqlite3, libcurl: natigen -> cinterop -> calls from Kotlin, then --check
 ```
 
 Golden fixtures live in `fixtures/<case>/`: the headers, an `args` file and the expected
@@ -137,8 +186,9 @@ The end-to-end tests on Linux need `zlib1g-dev`, `libsqlite3-dev` and `libcurl4-
 
 A fixed core (header discovery, libclang parsing, a language-neutral `ApiModel`) and pluggable
 backends that turn the model into files. Backends are pure: no file I/O, no libclang. Modules:
-`:core`, `:clang`, `:backend-def`, `:backend-jvm`, `:cli`, plus `:e2e`. See `PLAN.md` and
-[`docs/parser-choice.md`](docs/parser-choice.md).
+`:core`, `:clang`, `:backend-def`, `:backend-jvm`, `:cli`, plus `:e2e`. See
+[`docs/architecture.md`](docs/architecture.md) (pipeline, detection, ABI, limitations),
+[`docs/audit.md`](docs/audit.md), `PLAN.md` and [`docs/parser-choice.md`](docs/parser-choice.md).
 
 ## Limitations
 
@@ -150,11 +200,14 @@ backends that turn the model into files. Backends are pure: no file I/O, no libc
   Foreign Function & Memory API, see [`docs/jvm-backend.md`](docs/jvm-backend.md)). `kotlin` and
   `c-wrapper` are planned.
 - Global variables are not part of the model; cinterop still binds them from the headers.
+- An `-I` outside the project (an SDK or system path) is written to `compilerOpts` as an
+  absolute path, which ties that `.def` to the machine.
 - natigen does not add the host's `/usr/include` to `compilerOpts.linux`. Kotlin/Native uses its
   own sysroot on Linux, so headers and libraries from apt usually need
   `--platform-compiler-opt=linux:-I/usr/include`,
   `--platform-linker-opt=linux:-L/usr/lib/x86_64-linux-gnu` and, when host libraries need a
   newer glibc than the Kotlin/Native sysroot, `--platform-linker-opt=linux:--allow-shlib-undefined`.
+  The configs in `examples/` show the set for Debian and Ubuntu.
 - Kotlin/Native already ships some libraries as platform libraries (`platform.zlib`); cinterop
   then reuses those declarations instead of generating new ones.
 - No `mingwX64` target yet.

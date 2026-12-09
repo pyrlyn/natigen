@@ -1,0 +1,15 @@
+# libcurl bindings. curl/curl.h includes its siblings (curlver.h, easy.h, ...); natigen binds
+# what the whole curl/ directory declares and nothing from the system headers it includes.
+#   natigen --config examples/curl/natigen.toml "$(xcrun --show-sdk-path)/usr/include/curl/curl.h" -o build/curl.def
+#   natigen --config examples/curl/natigen.toml /usr/include/x86_64-linux-gnu/curl/curl.h -o build/curl.def
+
+[def]
+package = "curl"
+linker-opt = ["-lcurl"]
+# Debian and Ubuntu keep some headers and libraries in multiarch directories.
+platform-compiler-opt = ["linux:-I/usr/include/x86_64-linux-gnu", "linux:-I/usr/include"]
+platform-linker-opt = [
+    "linux:-L/usr/lib/x86_64-linux-gnu",
+    # Host libraries may reference glibc symbols newer than the Kotlin/Native sysroot.
+    "linux:--allow-shlib-undefined",
+]

@@ -15,22 +15,16 @@ val sdkInclude: Provider<String> = if (isMacOs) {
     provider { "/usr/include" }
 }
 
-// Debian keeps some headers (curl) and libraries in multiarch directories.
+// Debian keeps some headers (curl) in a multiarch directory; the example configs carry the
+// matching compiler and linker flags.
 val multiarch = "x86_64-linux-gnu"
-val linuxOptions = listOf(
-    "--platform-compiler-opt=linux:-I/usr/include/$multiarch",
-    "--platform-compiler-opt=linux:-I/usr/include",
-    "--platform-linker-opt=linux:-L/usr/lib/$multiarch",
-    // Host libraries may reference glibc symbols newer than the Kotlin/Native sysroot.
-    "--platform-linker-opt=linux:--allow-shlib-undefined",
-)
 
-data class Library(val name: String, val header: String, val link: String)
+data class Library(val name: String, val header: String)
 
 val libraries = listOf(
-    Library("zlib", "zlib.h", "-lz"),
-    Library("sqlite3", "sqlite3.h", "-lsqlite3"),
-    Library("curl", "curl/curl.h", "-lcurl"),
+    Library("zlib", "zlib.h"),
+    Library("sqlite3", "sqlite3.h"),
+    Library("curl", "curl/curl.h"),
 )
 
 fun headerPath(include: String, header: String): String =
@@ -40,16 +34,32 @@ kotlin {
     val target = if (isMacOs) macosArm64() else linuxX64()
     target.apply {
         for (library in libraries) {
-            val generate = tasks.register<Exec>("generate${library.name.replaceFirstChar(Char::uppercase)}Def") {
-                val output = layout.buildDirectory.file("natigen/${library.name}.def")
-                dependsOn(":cli:linkDebugExecutable${hostTarget.replaceFirstChar(Char::uppercase)}")
-                inputs.file(natigen)
-                outputs.file(output)
-                commandLine(
-                    listOf(natigen.asFile.path, headerPath(sdkInclude.get(), library.header), "-o", output.get().asFile.path) +
-                        listOf("--package=e2e.${library.name}", "--linker-opt=${library.link}") + linuxOptions,
+            val title = library.name.replaceFirstChar(Char::uppercase)
+            val output = layout.buildDirectory.file("natigen/${library.name}.def")
+            // examples/<library>/natigen.toml holds the flags; the header path differs per machine,
+            // and --package overrides the config's package, so this also exercises CLI > config.
+            val arguments = provider {
+                listOf(
+                    natigen.asFile.path,
+                    "--config", rootProject.file("examples/${library.name}/natigen.toml").path,
+                    headerPath(sdkInclude.get(), library.header),
+                    "-o", output.get().asFile.path,
+                    "--package=e2e.${library.name}",
                 )
             }
+            val generate = tasks.register<Exec>("generate${title}Def") {
+                dependsOn(":cli:linkDebugExecutable${hostTarget.replaceFirstChar(Char::uppercase)}")
+                inputs.file(natigen)
+                inputs.file(rootProject.file("examples/${library.name}/natigen.toml"))
+                outputs.file(output)
+                commandLine(arguments.get())
+            }
+            // A second run must find nothing to change: generation is repeatable.
+            val check = tasks.register<Exec>("check${title}Def") {
+                dependsOn(generate)
+                commandLine(arguments.get() + "--check")
+            }
+            tasks.matching { it.name == "${hostTarget}Test" }.configureEach { dependsOn(check) }
             compilations.getByName("main").cinterops.create(library.name) {
                 definitionFile.set(generate.map { layout.buildDirectory.file("natigen/${library.name}.def").get() })
                 // Kotlin/Native ships platform.zlib (and platform.sqlite3 on macOS); without this,

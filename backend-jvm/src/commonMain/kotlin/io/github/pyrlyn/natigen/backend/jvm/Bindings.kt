@@ -165,6 +165,9 @@ internal class BindingPlanner(
             val bits = value.toULong() and UNSIGNED_INT_MASK.toULong()
             if (bits > Int.MAX_VALUE.toULong()) return "(int) 0x${bits.toString(HEX_RADIX)}L"
         }
+        // Java rejects an int literal outside the carrier's range without a narrowing cast.
+        if (scalar.kind == ScalarKind.BYTE && value !in Byte.MIN_VALUE..Byte.MAX_VALUE) return "(byte) $value"
+        if (scalar.kind == ScalarKind.SHORT && value !in Short.MIN_VALUE..Short.MAX_VALUE) return "(short) $value"
         return "$value$suffix"
     }
 
