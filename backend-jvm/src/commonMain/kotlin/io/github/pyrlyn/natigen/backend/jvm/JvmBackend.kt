@@ -20,7 +20,7 @@ class JvmBackend : Backend {
     override fun options(): List<BackendOption> = listOf(
         BackendOption(PACKAGE, "Java package of the bindings (default: the output file name)", "PKG", repeatable = false),
         BackendOption(CLASS_NAME, "Name of the generated Java class (default: the output file name in PascalCase)", "NAME", repeatable = false),
-        BackendOption(LIBRARY, "Native library to load for symbols, e.g. z or libz.so; repeatable", "NAME", repeatable = true),
+        BackendOption(LIBRARY, "Native library to load for symbols, e.g. z or libz.so", "NAME", repeatable = true),
         BackendOption(EXCLUDE_FUNCTION, "Function to leave out of the bindings", "NAME", repeatable = true),
     )
 

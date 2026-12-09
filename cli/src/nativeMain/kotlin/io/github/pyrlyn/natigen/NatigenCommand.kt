@@ -106,10 +106,11 @@ class NatigenCommand(private val registry: BackendRegistry, private val console:
     override fun help(context: Context): String = "Generate Kotlin/Native cinterop .def files from C headers using libclang."
 
     override fun helpEpilog(context: Context): String =
-        // \u0085 is Clikt's hard line break; plain newlines would be reflowed into one paragraph.
-        "Exit codes:\u0085" + ExitCode.entries.joinToString("\u0085") { "  ${it.code}  ${it.meaning}" } +
-            "\n\nSettings: command line, then ${ConfigKeys.FILE_NAME}, then defaults. " +
-            "libclang lookup: --libclang, LIBCLANG_PATH, llvm-config --libdir, then Homebrew/apt/Xcode defaults; --doctor shows the result."
+        // clikt-core's plain formatter prints the epilog as is, so lines are broken by hand.
+        "Exit codes:\n" + ExitCode.entries.joinToString("\n") { "  ${it.code}  ${it.meaning}" } +
+            "\n\nSettings: command line, then ${ConfigKeys.FILE_NAME}, then defaults.\n" +
+            "libclang: --libclang, LIBCLANG_PATH, llvm-config --libdir, then Homebrew/apt/Xcode defaults.\n" +
+            "--doctor shows what was found."
 
     override fun run() {
         values = CommandLineValues(

@@ -60,7 +60,9 @@ class CommandLineTest {
         assertEquals(CommandLine.Stop(ExitCode.OK), parse("--help", console = console))
         assertTrue("--linker-opt" in console.out, console.out)
         assertTrue("--class-name" in console.out, console.out)
-        ExitCode.entries.forEach { assertTrue(it.meaning in console.out, "missing exit code ${it.code}") }
+        ExitCode.entries.forEach { assertTrue("\n  ${it.code}  ${it.meaning}\n" in console.out, "exit code ${it.code} on its own line") }
+        assertTrue('\u0085' !in console.out, "no raw line-break characters")
+        assertTrue("repeatable; repeatable" !in console.out, console.out)
     }
 
     @Test
