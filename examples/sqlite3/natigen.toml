@@ -1,0 +1,15 @@
+# SQLite bindings. The header path differs per machine, so it is given on the command line:
+#   natigen --config examples/sqlite3/natigen.toml "$(xcrun --show-sdk-path)/usr/include/sqlite3.h" -o build/sqlite3.def
+#   natigen --config examples/sqlite3/natigen.toml /usr/include/sqlite3.h -o build/sqlite3.def
+# sqlite3.h has no include guard against its own compile-time options; keep its defaults.
+
+[def]
+package = "sqlite3"
+linker-opt = ["-lsqlite3"]
+# Debian and Ubuntu keep some headers and libraries in multiarch directories.
+platform-compiler-opt = ["linux:-I/usr/include/x86_64-linux-gnu", "linux:-I/usr/include"]
+platform-linker-opt = [
+    "linux:-L/usr/lib/x86_64-linux-gnu",
+    # Host libraries may reference glibc symbols newer than the Kotlin/Native sysroot.
+    "linux:--allow-shlib-undefined",
+]
