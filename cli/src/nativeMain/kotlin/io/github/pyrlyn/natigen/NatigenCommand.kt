@@ -63,7 +63,8 @@ class NatigenCommand(private val registry: BackendRegistry, private val console:
         }
 
     init {
-        versionOption(VERSION)
+        // The release tag is the version users compare. Gradle bakes it in; the text stays stable for the installer.
+        versionOption(NATIGEN_VERSION, message = { "natigen $it" })
         context { echoMessage = { _, message, trailingNewline, err -> print(message, trailingNewline, err) } }
     }
 
@@ -72,7 +73,7 @@ class NatigenCommand(private val registry: BackendRegistry, private val console:
     override fun helpEpilog(context: Context): String =
         // \u0085 is Clikt's hard line break; plain newlines would be reflowed into one paragraph.
         "Exit codes:\u0085" + ExitCode.entries.joinToString("\u0085") { "  ${it.code}  ${it.meaning}" } +
-            "\n\nlibclang lookup: --libclang, LIBCLANG_PATH, llvm-config --libdir, then Homebrew/apt/Xcode defaults."
+            "\n\nlibclang lookup: --libclang, LIBCLANG_PATH, llvm-config --libdir, then Homebrew (llvm, then llvm@N), apt, and Xcode."
 
     override fun run() {
         invocation = Invocation(
@@ -105,7 +106,7 @@ class NatigenCommand(private val registry: BackendRegistry, private val console:
     }
 
     companion object {
-        const val VERSION = "0.1.0"
+        const val VERSION = NATIGEN_VERSION
     }
 }
 

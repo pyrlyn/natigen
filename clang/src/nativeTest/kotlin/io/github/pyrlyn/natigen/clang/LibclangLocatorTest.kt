@@ -71,6 +71,16 @@ class LibclangLocatorTest {
     }
 
     @Test
+    fun versionedHomebrewKegsAreFoundNewestFirstAndUnversionedWins() {
+        val llvm18 = "/opt/homebrew/opt/llvm@18/lib/libclang.dylib"
+        assertEquals(llvm18, locator(setOf(llvm18), macOs = true).locate(null))
+        val llvm21 = "/opt/homebrew/opt/llvm@21/lib/libclang.dylib"
+        assertEquals(llvm21, locator(setOf(llvm18, llvm21), macOs = true).locate(null))
+        val unversioned = "/opt/homebrew/opt/llvm/lib/libclang.dylib"
+        assertEquals(unversioned, locator(setOf(llvm18, llvm21, unversioned), macOs = true).locate(null))
+    }
+
+    @Test
     fun macOsLooksAtHomebrewFirst() {
         val files = setOf("/opt/homebrew/opt/llvm/lib/libclang.dylib", "/Library/Developer/CommandLineTools/usr/lib/libclang.dylib")
         assertEquals("/opt/homebrew/opt/llvm/lib/libclang.dylib", locator(files, macOs = true).locate(null))

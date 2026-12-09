@@ -41,8 +41,8 @@ existing parser it builds on and why. Sources were checked on 2026-12-04.
 - `clang/src/nativeInterop/cinterop/libclang.def` is written by hand. It includes
   `clang-c/Index.h` for the types only and exposes `ng_*` forwarders; the real `clang_*` symbols
   are resolved with `dlopen`/`dlsym` when natigen starts. Consequences:
-  - the lookup order `--libclang`, `LIBCLANG_PATH`, `llvm-config --libdir`, Homebrew/apt/Xcode
-    defaults is possible at runtime;
+  - the lookup order `--libclang`, `LIBCLANG_PATH`, `llvm-config --libdir`, Homebrew
+    (`llvm`, then versioned `llvm@N` kegs), apt, and Xcode is possible at runtime;
   - Linux targets cross-compile on macOS (and vice versa) without a libclang to link against;
   - only `clang-c` headers are needed at build time.
 - Kotlin/Native callbacks cannot take structs by value, so `clang_visitChildren` and
