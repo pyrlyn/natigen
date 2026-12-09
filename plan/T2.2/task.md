@@ -1,9 +1,9 @@
 ---
-status: todo
+status: in progress
 priority: P1
 complexity: 3
-readiness: 0%
-agent: 
+readiness: 100%
+agent: Claude Code / claude-opus-5-5
 ---
 
 # T2.2. natigen.toml project config

@@ -1,9 +1,9 @@
 ---
-status: todo
+status: in progress
 priority: P1
 complexity: 2
-readiness: 0%
-agent: 
+readiness: 100%
+agent: Claude Code / claude-opus-5-5
 ---
 
 # T2.4. CLI diagnostics and examples
