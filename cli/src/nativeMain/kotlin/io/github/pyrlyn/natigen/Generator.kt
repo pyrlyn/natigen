@@ -89,6 +89,7 @@ class Generator(private val registry: BackendRegistry, private val console: Cons
                 target = invocation.target,
                 sysroot = sysroot.path,
                 hostCompilerOptions = pkgConfig.compilerOptions,
+                collectDocumentation = invocation.backendOptions["documentation"]?.lastOrNull() in setOf("kotlin", "markdown", "javadoc"),
             ),
         )
         return Parsed(result, pkgConfig, sysroot.warning)

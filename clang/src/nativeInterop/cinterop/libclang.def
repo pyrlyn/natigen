@@ -32,6 +32,8 @@ linkerOpts.linux = -ldl
     X(CXString, TargetInfo_getTriple, (CXTargetInfo info), (info)) \
     X(enum CXCursorKind, getCursorKind, (CXCursor c), (c)) \
     X(CXString, getCursorSpelling, (CXCursor c), (c)) \
+    X(CXString, Cursor_getRawCommentText, (CXCursor c), (c)) \
+    X(CXString, Cursor_getBriefCommentText, (CXCursor c), (c)) \
     X(CXString, getCursorUSR, (CXCursor c), (c)) \
     X(CXType, getCursorType, (CXCursor c), (c)) \
     X(CXType, getCursorResultType, (CXCursor c), (c)) \

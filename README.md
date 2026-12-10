@@ -70,6 +70,9 @@ Targets: `macosArm64`, `linuxX64`, `linuxArm64` (all cross-compile from macOS; `
 
 ## Use
 
+Use [documented bindings](docs/header-documentation.md) to expose header comments as KDoc in
+a separate Kotlin source facade, or JavaDoc in the JVM backend.
+
 ```text
 natigen <headers-or-dirs...> -o <out.def> [options]
 natigen --config natigen.toml [options]
@@ -86,6 +89,7 @@ natigen --doctor [options]
   --static-library=<file>        staticLibraries
   --library-path=<dir>           libraryPaths
   --exclude-function=<name>      excludedFunctions
+  --documentation=<format>      def: kotlin / markdown; jvm: javadoc; default: off
   --class-name=<name>            jvm: name of the generated Java class
   --library=<name>               jvm: native library to load for symbols
   --target=<triple>              parse for this clang target (default: host)

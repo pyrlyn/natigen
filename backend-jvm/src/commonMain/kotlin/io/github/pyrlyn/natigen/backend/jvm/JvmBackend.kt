@@ -21,11 +21,15 @@ class JvmBackend : Backend {
         BackendOption(PACKAGE, "Java package of the bindings (default: the output file name)", "PKG", repeatable = false),
         BackendOption(CLASS_NAME, "Name of the generated Java class (default: the output file name in PascalCase)", "NAME", repeatable = false),
         BackendOption(LIBRARY, "Native library to load for symbols, e.g. z or libz.so", "NAME", repeatable = true),
+        BackendOption(DOCUMENTATION, "Header documentation: javadoc or off", "FORMAT", repeatable = false),
         BackendOption(EXCLUDE_FUNCTION, "Function to leave out of the bindings", "NAME", repeatable = true),
     )
 
     override fun validate(model: ApiModel, config: BackendConfig): List<Diagnostic> = buildList {
         addAll(plan(model, config).diagnostics)
+        if (config.single(DOCUMENTATION)?.let { it !in listOf("javadoc", "off") } == true) {
+            add(Diagnostic(Severity.ERROR, "--$DOCUMENTATION expects javadoc or off"))
+        }
         val packageName = packageName(config)
         if (packageName.isNotEmpty() && !JavaNames.isPackageName(packageName)) {
             add(Diagnostic(Severity.ERROR, "invalid Java package name: '$packageName'"))
@@ -36,7 +40,7 @@ class JvmBackend : Backend {
     }
 
     override fun generate(model: ApiModel, config: BackendConfig): List<GeneratedFile> =
-        listOf(GeneratedFile(config.output, JavaWriter(plan(model, config)).write()))
+        listOf(GeneratedFile(config.output, JavaWriter(plan(model, config), config.single(DOCUMENTATION) == "javadoc").write()))
 
     private fun plan(model: ApiModel, config: BackendConfig): Bindings = BindingPlanner(
         model = model,
@@ -57,6 +61,7 @@ class JvmBackend : Backend {
         const val PACKAGE = "package"
         const val CLASS_NAME = "class-name"
         const val LIBRARY = "library"
+        const val DOCUMENTATION = "documentation"
         const val EXCLUDE_FUNCTION = "exclude-function"
         private const val DEFAULT_STEM = "bindings"
     }

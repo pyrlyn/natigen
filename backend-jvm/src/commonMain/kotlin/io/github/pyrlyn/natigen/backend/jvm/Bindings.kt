@@ -1,6 +1,7 @@
 package io.github.pyrlyn.natigen.backend.jvm
 
 import io.github.pyrlyn.natigen.model.ApiModel
+import io.github.pyrlyn.natigen.model.Documentation
 import io.github.pyrlyn.natigen.model.Diagnostic
 import io.github.pyrlyn.natigen.model.FunctionDecl
 import io.github.pyrlyn.natigen.model.Record
@@ -12,7 +13,7 @@ import io.github.pyrlyn.natigen.model.TypeRef
 internal data class RecordBinding(val record: Record, val className: String, val layout: RecordLayout)
 
 /** An integer constant: an enum constant or a literal object-like macro. */
-internal data class ConstantBinding(val name: String, val javaType: String, val literal: String, val comment: String?)
+internal data class ConstantBinding(val name: String, val javaType: String, val literal: String, val comment: String?, val documentation: Documentation? = null)
 
 /** Everything the writer needs, plus the diagnostics of what was left out. */
 internal class Bindings(
@@ -143,14 +144,14 @@ internal class BindingPlanner(
             for (constant in enum.constants) {
                 val name = JavaNames.identifier(constant.name)
                 if (!used.add(name)) continue
-                result += ConstantBinding(name, underlying.kind.javaType, integerLiteral(constant.value, underlying), null)
+                result += ConstantBinding(name, underlying.kind.javaType, integerLiteral(constant.value, underlying), null, constant.documentation ?: enum.documentation)
             }
         }
         for (macro in model.macros) {
             val constant = MacroLiterals.translate(macro.name, macro.body) ?: continue
             val name = JavaNames.identifier(constant.name)
             if (!used.add(name)) continue
-            result += ConstantBinding(name, constant.javaType, constant.literal, "#define ${macro.name} ${macro.body}")
+            result += ConstantBinding(name, constant.javaType, constant.literal, "#define ${macro.name} ${macro.body}", macro.documentation)
         }
         return result
     }

@@ -32,6 +32,35 @@ class GeneratorTest {
     }
 
     @Test
+    fun documentedHeaderProducesKdocAndChecksSidecarWithoutChangingRawDef() {
+        writeText(header, """
+            /** Adds a value.
+             * @param value Input.
+             * @return Output.
+             */
+            int documented(int value);
+            /** A record. */
+            struct item { int count; /**< Number of items. */ };
+            enum mode { MODE_READY /**< Ready. */ };
+        """.trimIndent())
+        assertEquals(ExitCode.OK, run())
+        val original = readTextOrNull(output)
+        assertEquals(ExitCode.OK, run("--documentation=kotlin"))
+        assertEquals(original, readTextOrNull(output))
+        val source = readTextOrNull("$output.kt").orEmpty()
+        assertContains(source, "Adds a value.")
+        assertContains(source, "@param value Input.")
+        assertContains(source, "@return Output.")
+        assertContains(source, "fun `documented`(`value`: kotlin.Int): kotlin.Int")
+        assertEquals(ExitCode.OK, run("--documentation=kotlin", "--check"))
+        writeText("$output.kt", "edited")
+        assertEquals(ExitCode.OUT_OF_DATE, run("--documentation=kotlin", "--check"))
+        assertEquals(ExitCode.OK, run("--documentation=markdown"))
+        val markdown = readTextOrNull("$output.md").orEmpty()
+        for (text in listOf("A record.", "Number of items.", "Ready.")) assertContains(markdown, text)
+    }
+
+    @Test
     fun missingInputIsAnIoError() {
         val console = RecordingConsole()
         assertEquals(ExitCode.IO_ERROR, run(console = console))

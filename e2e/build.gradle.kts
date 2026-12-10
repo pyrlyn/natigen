@@ -68,6 +68,31 @@ kotlin {
             }
         }
     }
+    // Synthetic documented C API: compile the generated Kotlin source against its raw cinterop
+    // dependency and exercise the delegation at runtime, without relying on SDK header comments.
+    val documentedHeader = layout.projectDirectory.file("fixtures/documentation.h")
+    val documentedDir = layout.buildDirectory.dir("natigen-documentation")
+    val documentedDef = documentedDir.map { it.file("api.def") }
+    val documentedKotlin = documentedDir.map { it.file("api.def.kt") }
+    val documentationArgs = provider {
+        listOf(natigen.asFile.path, "--no-config", documentedHeader.asFile.path,
+            "-o", documentedDef.get().asFile.path, "--package=e2e.documentation", "--documentation=kotlin")
+    }
+    val generateDocumentation = tasks.register<Exec>("generateDocumentationDef") {
+        dependsOn(":cli:linkDebugExecutable${hostTarget.replaceFirstChar(Char::uppercase)}")
+        inputs.files(natigen, documentedHeader)
+        outputs.files(documentedDef, documentedKotlin)
+        commandLine(documentationArgs.get())
+    }
+    target.compilations.getByName("main").cinterops.create("documentation") {
+        definitionFile.set(generateDocumentation.map { documentedDef.get() })
+    }
+    sourceSets.getByName("${hostTarget}Main").kotlin.srcDir(generateDocumentation.map { documentedDir.get() })
+    val checkDocumentation = tasks.register<Exec>("checkDocumentationDef") {
+        dependsOn(generateDocumentation)
+        commandLine(documentationArgs.get() + "--check")
+    }
+    tasks.matching { it.name == "${hostTarget}Test" }.configureEach { dependsOn(checkDocumentation) }
     sourceSets {
         commonTest.dependencies {
             implementation(kotlin("test"))
