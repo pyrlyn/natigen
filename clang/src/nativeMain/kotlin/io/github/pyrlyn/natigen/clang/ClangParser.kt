@@ -57,6 +57,7 @@ data class ParseRequest(
     val target: String?,
     val sysroot: String? = null,
     val hostCompilerOptions: List<String> = emptyList(),
+    val collectDocumentation: Boolean = false,
 )
 
 /** [model] is null when clang reported errors; they are in [diagnostics]. */
@@ -147,7 +148,7 @@ class ClangParser(private val resourceDirectory: String?) {
         val headers = (request.headers + (included - request.headers.toSet()).sorted())
             .map { Header(it, layout.includeName(it), layout.role(it)) }
         val roles = headers.associate { it.path to it.role }
-        val collected = DeclarationCollector(unit, request.language) { cursor ->
+        val collected = DeclarationCollector(unit, request.language, request.collectDocumentation) { cursor ->
             fileLocation(ng_getCursorLocation(cursor))?.let { (file, line, column) ->
                 val path = canonicalPath(file)
                 SourceLocation(path, line, column).takeIf { roles[path] == HeaderRole.INPUT || roles[path] == HeaderRole.PROJECT }

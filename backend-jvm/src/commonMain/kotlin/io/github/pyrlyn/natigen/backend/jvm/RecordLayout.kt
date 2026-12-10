@@ -54,6 +54,7 @@ internal data class Accessor(
     val dimensions: List<Long>? = null,
     /** The field sits at an offset that is not a multiple of its natural alignment (packed records). */
     val unaligned: Boolean = false,
+    val documentation: io.github.pyrlyn.natigen.model.Documentation? = null,
 )
 
 /** Multi-dimensional arrays flattened to their innermost element and one length per dimension. */
@@ -188,12 +189,12 @@ internal class RecordLayouts(private val types: TypeResolver) {
         val fieldPath = if (field.name.isEmpty()) path else path + field.name
         when (type) {
             is JavaType.Scalar, is JavaType.Pointer -> if (fieldPath.isNotEmpty()) {
-                out += Accessor(fieldPath, offset, type, unaligned = unaligned || offset % type.alignment != 0L)
+                out += Accessor(fieldPath, offset, type, unaligned = unaligned || offset % type.alignment != 0L, documentation = field.documentation)
             }
             is JavaType.Array -> {
                 val (element, dimensions) = type.dimensions()
                 if (fieldPath.isNotEmpty() && (element is JavaType.Scalar || element is JavaType.Pointer)) {
-                    out += Accessor(fieldPath, offset, element, dimensions = dimensions, unaligned = unaligned || offset % element.alignment != 0L)
+                    out += Accessor(fieldPath, offset, element, dimensions = dimensions, unaligned = unaligned || offset % element.alignment != 0L, documentation = field.documentation)
                 }
             }
             is JavaType.Record -> {

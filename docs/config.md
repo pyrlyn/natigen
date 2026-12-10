@@ -66,8 +66,8 @@ is used; the others are still checked, so a typo is found before you switch back
 
 | Backend | Keys |
 | --- | --- |
-| `def` | `package`, `linker-opt`, `platform-compiler-opt`, `platform-linker-opt`, `static-library`, `library-path`, `exclude-function` |
-| `jvm` | `package`, `class-name`, `library`, `exclude-function` |
+| `def` | `package`, `linker-opt`, `platform-compiler-opt`, `platform-linker-opt`, `static-library`, `library-path`, `exclude-function`, `documentation` |
+| `jvm` | `package`, `class-name`, `library`, `exclude-function`, `documentation` |
 
 Backend values are written as given; natigen does not resolve them against the config's
 directory.

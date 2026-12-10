@@ -1,6 +1,9 @@
 package io.github.pyrlyn.natigen.clang
 
 import io.github.pyrlyn.natigen.clang.native.CXCursor
+import io.github.pyrlyn.natigen.clang.native.ng_Cursor_getRawCommentText
+import io.github.pyrlyn.natigen.clang.native.ng_Cursor_getBriefCommentText
+import io.github.pyrlyn.natigen.model.Documentation
 import io.github.pyrlyn.natigen.clang.native.CXFileVar
 import io.github.pyrlyn.natigen.clang.native.CXSourceLocation
 import io.github.pyrlyn.natigen.clang.native.CXString
@@ -39,6 +42,10 @@ internal fun CValue<CXString>.consume(): String {
 }
 
 internal val Cursor.kind: UInt get() = ng_getCursorKind(this)
+
+internal fun Cursor.documentation(): Documentation? = Documentation.fromClang(
+    ng_Cursor_getRawCommentText(this).consume(), ng_Cursor_getBriefCommentText(this).consume(),
+)
 
 internal val Cursor.spelling: String get() = ng_getCursorSpelling(this).consume()
 

@@ -85,6 +85,7 @@ internal class CollectedDeclarations(
 internal class DeclarationCollector(
     private val unit: CXTranslationUnit,
     private val language: Language,
+    private val collectDocumentation: Boolean,
     private val locate: (Cursor) -> SourceLocation?,
 ) {
     private val functions = linkedMapOf<String, FunctionDecl>()
@@ -109,6 +110,8 @@ internal class DeclarationCollector(
         )
     }
 
+    private fun documentation(cursor: Cursor) = if (collectDocumentation && locate(cursor) != null) cursor.documentation() else null
+
     /** Where a declaration sits: plain C, C++ with C++ linkage, or inside a C++ namespace. */
     private enum class Scope { C, CPP_LINKAGE, NAMESPACE }
 
@@ -127,7 +130,7 @@ internal class DeclarationCollector(
     private fun declaration(cursor: Cursor, location: SourceLocation, scope: Scope) {
         val kind = cursor.kind
         cppKind(cursor, scope)?.let {
-            cppDeclarations += CppDeclaration(cursor.spelling, it, location)
+            cppDeclarations += CppDeclaration(cursor.spelling, it, location, documentation(cursor))
             return
         }
         when (kind) {
@@ -168,12 +171,12 @@ internal class DeclarationCollector(
         functions[cursor.spelling] = run {
             val parameters = List(ng_Cursor_getNumArguments(cursor).coerceAtLeast(0)) {
                 val argument = ng_Cursor_getArgument(cursor, it.toUInt())
-                Parameter(argument.spelling, adjustParameter(types.map(ng_getCursorType(argument))))
+                Parameter(argument.spelling, adjustParameter(types.map(ng_getCursorType(argument))), documentation(argument))
             }
             // `int f();` has no prototype: unknown parameters, which is not the same as `...`.
             val type = ng_getCursorType(cursor)
             val variadic = type.kind == CXType_FunctionProto && ng_isFunctionTypeVariadic(type) != 0u
-            FunctionDecl(cursor.spelling, types.map(ng_getCursorResultType(cursor)), parameters, variadic, location)
+            FunctionDecl(cursor.spelling, types.map(ng_getCursorResultType(cursor)), parameters, variadic, location, documentation(cursor), type.kind == CXType_FunctionProto)
         }
     }
 
@@ -199,7 +202,7 @@ internal class DeclarationCollector(
     }
 
     private fun opaqueRecord(cursor: Cursor, name: String, location: SourceLocation): Record =
-        Record(name, recordKind(cursor), emptyList(), complete = false, packed = false, size = null, alignment = null, location = location)
+        Record(name, recordKind(cursor), emptyList(), complete = false, packed = false, size = null, alignment = null, location = location, documentation = documentation(cursor))
 
     private fun buildRecord(definition: Cursor, name: String): Record {
         val fields = mutableListOf<Field>()
@@ -210,10 +213,11 @@ internal class DeclarationCollector(
                     name = child.spelling,
                     type = types.map(ng_getCursorType(child)),
                     bitWidth = ng_getFieldDeclBitWidth(child).takeIf { ng_Cursor_isBitField(child) != 0u },
+                    documentation = documentation(child),
                 )
                 CXCursor_StructDecl, CXCursor_UnionDecl -> when {
                     // C11 anonymous member: its fields belong to the enclosing record.
-                    ng_Cursor_isAnonymousRecordDecl(child) != 0u -> fields += Field("", types.map(ng_getCursorType(child)), null)
+                    ng_Cursor_isAnonymousRecordDecl(child) != 0u -> fields += Field("", types.map(ng_getCursorType(child)), null, documentation(child))
                     // A named nested type is a file-scope type in C.
                     ng_Cursor_isAnonymous(child) == 0u -> addRecord(child)
                 }
@@ -231,6 +235,7 @@ internal class DeclarationCollector(
             size = ng_Type_getSizeOf(type).takeIf { it >= 0 },
             alignment = ng_Type_getAlignOf(type).takeIf { it >= 0 },
             location = locate(definition) ?: SourceLocation("", 0, 0),
+            documentation = documentation(definition),
         )
     }
 
@@ -248,7 +253,7 @@ internal class DeclarationCollector(
                 addEnum(declaration, enumLocation, name)
             }
         }
-        typedefs[name] = Typedef(name, types.map(underlying), location)
+        typedefs[name] = Typedef(name, types.map(underlying), location, documentation(cursor))
     }
 
     private fun addEnum(cursor: Cursor, location: SourceLocation, typedefName: String? = null) {
@@ -259,9 +264,9 @@ internal class DeclarationCollector(
         val unsigned = ng_getCanonicalType(integerType).kind in UNSIGNED_KINDS
         val constants = cursor.children().filter { it.kind == CXCursor_EnumConstantDecl }.map {
             val value = if (unsigned) ng_getEnumConstantDeclUnsignedValue(it).toLong() else ng_getEnumConstantDeclValue(it)
-            EnumConstant(it.spelling, value)
+            EnumConstant(it.spelling, value, documentation(it))
         }
-        enums[key] = EnumDecl(name, types.map(integerType), hasFixedType(cursor), constants, location)
+        enums[key] = EnumDecl(name, types.map(integerType), hasFixedType(cursor), constants, location, documentation(cursor))
     }
 
     /** `enum E : uint8_t { ... }`: a `:` between the name and the opening brace. */
@@ -272,7 +277,7 @@ internal class DeclarationCollector(
         if (ng_Cursor_isMacroFunctionLike(cursor) != 0u) return
         // The first token is the macro's own name.
         val body = cursor.tokens(unit).substringAfter(' ', missingDelimiterValue = "")
-        if (body.isNotEmpty() && cursor.spelling !in macros) macros[cursor.spelling] = Macro(cursor.spelling, body, location)
+        if (body.isNotEmpty() && cursor.spelling !in macros) macros[cursor.spelling] = Macro(cursor.spelling, body, location, documentation(cursor))
     }
 
     private companion object {

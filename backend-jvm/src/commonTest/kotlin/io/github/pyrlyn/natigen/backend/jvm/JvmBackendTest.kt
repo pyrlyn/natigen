@@ -24,7 +24,7 @@ class JvmBackendTest {
     @Test
     fun idAndOptions() {
         assertEquals("jvm", backend.id)
-        assertEquals(listOf("package", "class-name", "library", "exclude-function"), backend.options().map { it.name })
+        assertEquals(listOf("package", "class-name", "library", "documentation", "exclude-function"), backend.options().map { it.name })
     }
 
     @Test

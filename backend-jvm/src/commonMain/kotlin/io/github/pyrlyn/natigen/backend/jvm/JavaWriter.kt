@@ -1,9 +1,10 @@
 package io.github.pyrlyn.natigen.backend.jvm
 
 import io.github.pyrlyn.natigen.model.RecordKind
+import io.github.pyrlyn.natigen.model.Documentation
 
 /** Renders [Bindings] as one Java source file using the Foreign Function & Memory API (JDK 23+, for `SymbolLookup.findOrThrow`). */
-internal class JavaWriter(private val bindings: Bindings) {
+internal class JavaWriter(private val bindings: Bindings, private val includeDocumentation: Boolean = false) {
     private val code = JavaCode()
     private val names = bindings.recordNames
     private val layouts = bindings.layouts
@@ -87,7 +88,7 @@ internal class JavaWriter(private val bindings: Bindings) {
         if (bindings.constants.isEmpty()) return
         code.blank()
         for (constant in bindings.constants) {
-            constant.comment?.let { code.line("/** ${commentText(it)} */") }
+            if (!documentation(constant.documentation)) constant.comment?.let { code.line("/** ${commentText(it)} */") }
             code.line("public static final ${constant.javaType} ${constant.name} = ${constant.literal};")
         }
     }
@@ -103,7 +104,7 @@ internal class JavaWriter(private val bindings: Bindings) {
             binding.layout.layout.opaque -> "$kind `${record.name}`: ${binding.layout.problems.joinToString("; ")}; exposed as ${record.size} raw bytes."
             else -> "$kind `${record.name}` (${record.size} bytes, alignment ${record.alignment})."
         }
-        code.line("/** $doc */")
+        if (!documentation(record.documentation)) code.line("/** $doc */")
         code.block("public static final class $className") {
             line("private $className() {}")
             blank()
@@ -136,10 +137,12 @@ internal class JavaWriter(private val bindings: Bindings) {
             val indexParameters = dimensions?.indices?.joinToString("") { ", long index$it" }.orEmpty()
             val offset = offsetExpression(accessor.offset, dimensions, accessor.type.byteSize)
             code.blank()
+            documentation(accessor.documentation)
             code.block("public static $carrier $name(MemorySegment struct$indexParameters)") {
                 line("return struct.get($layout, $offset);")
             }
             code.blank()
+            documentation(accessor.documentation)
             code.block("public static void $name(MemorySegment struct$indexParameters, $carrier value)") {
                 line("struct.set($layout, $offset, value);")
             }
@@ -193,6 +196,33 @@ internal class JavaWriter(private val bindings: Bindings) {
      * javac decodes backslash-u escapes even in comments, so a malformed one would not compile.
      */
     private fun commentText(text: String): String = text.replace("*/", "*&#47;").replace("\\u", "\\\\u")
+
+    /** Header text is plain text, never JavaDoc HTML, inline tags, or javac Unicode escapes. */
+    private fun docEscape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("@", "&#64;").replace("\\", "&#92;").replace("*/", "*&#47;")
+
+    private fun documentation(doc: Documentation?, tags: List<Pair<String, String>> = emptyList()): Boolean {
+        if (!includeDocumentation || doc == null) return false
+        code.line("/**")
+        (doc.description.ifBlank { doc.brief }).lines().forEach { code.line(" * ${docEscape(it)}") }
+        tags.forEach { (tag, text) -> code.line(" * $tag ${docEscape(text).replace('\n', ' ')}") }
+        // Preserve the header's deprecation note without introducing Java API annotations or semantics.
+        doc.deprecated?.let { code.line(" * Deprecated in the C header: ${docEscape(it).replace('\n', ' ')}") }
+        code.line(" */")
+        return true
+    }
+
+    private fun functionDocumentation(binding: FunctionBinding) {
+        val doc = binding.declaration.documentation ?: return
+        val tags = buildList {
+            for ((i, parameter) in binding.declaration.parameters.withIndex()) {
+                val text = doc.parameters[parameter.name] ?: parameter.documentation?.description ?: continue
+                add("@param ${binding.parameters[i].name}" to text)
+            }
+            if (binding.result != JavaType.Void) doc.returns?.let { add("@return" to it) }
+        }
+        documentation(doc, tags)
+    }
 
     private fun signatureComment(callback: Callback): String =
         callback.parameters.joinToString(", ", prefix = "(", postfix = ")") { typeComment(it) } + " -> " + typeComment(callback.result)
@@ -251,6 +281,7 @@ internal class JavaWriter(private val bindings: Bindings) {
         code.blank()
         val signature = signatureParameters(binding)
         val result = if (binding.returnsInMemory) "MemorySegment" else JavaExpressions.carrier(binding.result)
+        functionDocumentation(binding)
         code.block("public static $result $name($signature)") {
             invocation(binding, "${holderName(name)}.HANDLE")
         }
@@ -316,6 +347,7 @@ internal class JavaWriter(private val bindings: Bindings) {
             val signature = signatureParameters(binding)
             val result = if (binding.returnsInMemory) "MemorySegment" else JavaExpressions.carrier(binding.result)
             val fixedArguments = arguments(binding)
+            functionDocumentation(binding)
             code.block("public $result apply($signature${if (signature.isEmpty()) "" else ", "}Object... variadicArguments)") {
                 code.block("try") {
                     val call = "spreader.invokeExact(${if (fixedArguments.isEmpty()) "" else "$fixedArguments, "}variadicArguments)"

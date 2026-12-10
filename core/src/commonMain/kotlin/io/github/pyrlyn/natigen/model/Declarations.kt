@@ -4,9 +4,10 @@ package io.github.pyrlyn.natigen.model
 sealed interface Declaration {
     val name: String
     val location: SourceLocation
+    val documentation: Documentation?
 }
 
-data class Parameter(val name: String, val type: TypeRef)
+data class Parameter(val name: String, val type: TypeRef, val documentation: Documentation? = null)
 
 data class FunctionDecl(
     override val name: String,
@@ -14,6 +15,8 @@ data class FunctionDecl(
     val parameters: List<Parameter>,
     val variadic: Boolean,
     override val location: SourceLocation,
+    override val documentation: Documentation? = null,
+    val hasPrototype: Boolean = true,
 ) : Declaration
 
 enum class RecordKind(val keyword: String) {
@@ -22,7 +25,7 @@ enum class RecordKind(val keyword: String) {
 }
 
 /** [bitWidth] is null for ordinary fields; [name] is empty for C11 anonymous members. */
-data class Field(val name: String, val type: TypeRef, val bitWidth: Int?)
+data class Field(val name: String, val type: TypeRef, val bitWidth: Int?, val documentation: Documentation? = null)
 
 /**
  * A struct or union. [complete] is false for opaque handles (declared, never defined); then
@@ -37,9 +40,10 @@ data class Record(
     val size: Long?,
     val alignment: Long?,
     override val location: SourceLocation,
+    override val documentation: Documentation? = null,
 ) : Declaration
 
-data class EnumConstant(val name: String, val value: Long)
+data class EnumConstant(val name: String, val value: Long, val documentation: Documentation? = null)
 
 /**
  * An enum. [integerType] is the underlying type; [fixedType] is true when the source names it
@@ -51,18 +55,20 @@ data class EnumDecl(
     val fixedType: Boolean,
     val constants: List<EnumConstant>,
     override val location: SourceLocation,
+    override val documentation: Documentation? = null,
 ) : Declaration
 
-data class Typedef(override val name: String, val target: TypeRef, override val location: SourceLocation) : Declaration
+data class Typedef(override val name: String, val target: TypeRef, override val location: SourceLocation, override val documentation: Documentation? = null) : Declaration
 
 /** An object-like macro; function-like macros are not collected. [body] is its tokens joined by spaces. */
-data class Macro(override val name: String, val body: String, override val location: SourceLocation) : Declaration
+data class Macro(override val name: String, val body: String, override val location: SourceLocation, override val documentation: Documentation? = null) : Declaration
 
 /** A C++ construct found in the headers that natigen does not bind in Phase 1. */
 data class CppDeclaration(
     override val name: String,
     val kind: CppKind,
     override val location: SourceLocation,
+    override val documentation: Documentation? = null,
 ) : Declaration
 
 enum class CppKind(val description: String) {

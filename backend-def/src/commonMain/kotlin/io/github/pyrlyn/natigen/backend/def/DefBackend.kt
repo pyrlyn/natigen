@@ -24,10 +24,20 @@ class DefBackend : Backend {
         BackendOption(PLATFORM_LINKER_OPT, "Linker flag for one platform, e.g. linux:-ldl (linkerOpts.linux)", "PLATFORM:FLAG", repeatable = true),
         BackendOption(STATIC_LIBRARY, "Static library to embed in the klib (staticLibraries)", "FILE", repeatable = true),
         BackendOption(LIBRARY_PATH, "Directory to search for static libraries (libraryPaths)", "DIR", repeatable = true),
+        BackendOption(DOCUMENTATION, "Header documentation: kotlin or markdown (def), javadoc (jvm), or off", "FORMAT", repeatable = false),
         BackendOption(EXCLUDE_FUNCTION, "Function to leave out of the bindings (excludedFunctions)", "NAME", repeatable = true),
     )
 
     override fun validate(model: ApiModel, config: BackendConfig): List<Diagnostic> = buildList {
+        val documentation = config.single(DOCUMENTATION)
+        if (documentation != null && documentation !in listOf("kotlin", "markdown", "off")) {
+            add(Diagnostic(Severity.ERROR, "--$DOCUMENTATION expects kotlin, markdown or off"))
+        }
+        if (documentation == "kotlin") {
+            for (function in documentedFunctions(model, config).filterNot(KotlinDocumentation::supported)) {
+                add(Diagnostic(Severity.WARNING, "function '${function.name}' has documentation but no safe Kotlin facade mapping; raw binding unchanged", function.location))
+            }
+        }
         for (declaration in model.cppDeclarations) {
             val message = "${declaration.kind.description} '${declaration.name}' is not supported: cinterop binds C only; " +
                 "expose it through an extern \"C\" API or parse the header as C with --language c"
@@ -67,7 +77,21 @@ class DefBackend : Backend {
             strictEnums = plainEnums.map { it.name }.sorted(),
             nonStrictEnums = flagEnums.map { it.name }.sorted(),
         )
-        return listOf(GeneratedFile(config.output, DefWriter.write(def)))
+        return buildList {
+            add(GeneratedFile(config.output, DefWriter.write(def)))
+            when (config.single(DOCUMENTATION)) {
+                "kotlin" -> {
+                    val functions = documentedFunctions(model, config).filter(KotlinDocumentation::supported)
+                    add(GeneratedFile(config.output + ".kt", KotlinDocumentation.write(def.packageName, functions)))
+                }
+                "markdown" -> add(GeneratedFile(config.output + ".md", ApiDocumentation.write(model, def.excludedFunctions.toSet())))
+            }
+        }
+    }
+
+    private fun documentedFunctions(model: ApiModel, config: BackendConfig): List<FunctionDecl> {
+        val excluded = (config.all(EXCLUDE_FUNCTION) + unbindable(model).map { it.name }).toSet()
+        return model.functions.filter { it.documentation != null && it.name !in excluded }
     }
 
     private fun packageName(model: ApiModel, config: BackendConfig): String =
@@ -110,6 +134,7 @@ class DefBackend : Backend {
         const val PLATFORM_LINKER_OPT = "platform-linker-opt"
         const val STATIC_LIBRARY = "static-library"
         const val LIBRARY_PATH = "library-path"
+        const val DOCUMENTATION = "documentation"
         const val EXCLUDE_FUNCTION = "exclude-function"
 
         private val PACKAGE_NAME = Regex("""[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*""")
